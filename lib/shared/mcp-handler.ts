@@ -302,12 +302,14 @@ export function createMcpHandler(
         if (oauthAccess && response.status === 401) backendUnauthorized = true;
         return response;
       };
+      const authHeader = `Bearer ${backendCredential}`;
       const authenticatedClient: AuthenticatedClient = {
         client: new RespanClient({
           environment: baseUrl,
+          authorization: authHeader,
           ...(oauthAccess ? { fetch: trackedFetch } : {}),
         }),
-        auth: `Bearer ${backendCredential}`,
+        auth: authHeader,
         baseUrl,
         ...(oauthAccess ? { fetch: trackedFetch } : {}),
       };

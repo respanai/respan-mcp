@@ -21,9 +21,11 @@ const DEFAULT_BASE_URL = 'https://api.respan.ai';
 
 export function createClient(auth: AuthConfig, baseUrl?: string): AuthenticatedClient {
   const resolvedBaseUrl = baseUrl || auth.baseUrl || DEFAULT_BASE_URL;
+  const authHeader = `Bearer ${auth.token}`;
   return {
-    client: new RespanClient({ environment: resolvedBaseUrl }),
-    auth: `Bearer ${auth.token}`,
+    // @respan/respan-api 0.1.21 requires the Authorization header value at construction.
+    client: new RespanClient({ environment: resolvedBaseUrl, authorization: authHeader }),
+    auth: authHeader,
     baseUrl: resolvedBaseUrl,
   };
 }
