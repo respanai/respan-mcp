@@ -1220,7 +1220,7 @@
      },
      "scope": {
       "type": "string",
-      "description": "What one count is: spans (default), traces or sessions (whole-trace and whole-session verdicts)"
+      "description": "What one row is: spans (default) or traces"
      },
      "limit": {
       "type": "integer"
@@ -1439,7 +1439,7 @@
      },
      "scope": {
       "type": "string",
-      "description": "What one count is: spans (default), traces or sessions (whole-trace and whole-session verdicts)"
+      "description": "What one row is: spans (default) or traces"
      },
      "page": {
       "type": "integer"
