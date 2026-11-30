@@ -9,13 +9,12 @@ import type { AuthenticatedClient } from './client.js';
 import { PUBLIC_TOOL_NAMES, registerRoutedTools } from './backend-route.js';
 import { BACKEND_ROUTES } from './backend-routes.js';
 import { registerProjectTools } from '../account/projects.js';
-import { registerBehaviorSettings } from '../pulses/settings.js';
 import { registerFilterSchemaTools } from '../production/filter-schema.js';
 import { registerAbTestSummary } from '../ab-tests/summary.js';
 import { registerPromptTools } from '../prompts/tools.js';
 
 /** Tools registered outside the route table, and the index's own tools. */
-const UNROUTED_TOOL_NAMES = ['ab_test_summary', 'log_filter_schema_get', 'behavior_disabled_set', 'prompt_run', 'prompt_deploy', 'prompt_version_update', 'prompt_list', 'project_list', 'project_switch', 'tool_search', 'tool_run'];
+const UNROUTED_TOOL_NAMES = ['ab_test_summary', 'log_filter_schema_get', 'prompt_run', 'prompt_deploy', 'prompt_version_update', 'prompt_list', 'project_list', 'project_switch', 'tool_search', 'tool_run'];
 
 /** Every name this server can serve; tool descriptions may only point at these. */
 export const PUBLISHED_TOOL_NAMES: ReadonlySet<string> = new Set([
@@ -26,7 +25,6 @@ export const PUBLISHED_TOOL_NAMES: ReadonlySet<string> = new Set([
 export function registerRespanTools(server: McpServer, client: AuthenticatedClient | null): void {
   registerRoutedTools(server, client, BACKEND_ROUTES, PUBLISHED_TOOL_NAMES);
   registerFilterSchemaTools(server, client);
-  registerBehaviorSettings(server, client);
   registerProjectTools(server, client);
   registerAbTestSummary(server, client);
   registerPromptTools(server, client);

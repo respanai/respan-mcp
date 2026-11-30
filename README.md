@@ -115,8 +115,7 @@ Share this config with your team:
 The server serves the in-product agent's customer tools under the backend's
 names and contracts (`<resource>_<action>`: `log_list`, `metric_summary`,
 `model_usage_list`, `dataset_log_create`), plus a few session tools of its own:
-`project_list`, `project_switch`, `log_filter_schema_get` and
-`behavior_disabled_set`. Workspaces (the tier above projects) are read with
+`project_list`, `project_switch` and `log_filter_schema_get`. Workspaces (the tier above projects) are read with
 `workspace_list`, `workspace_get`, `workspace_project_list` and
 `workspace_member_list` (OAuth sessions). A project was once called an organization; old tool
 names (`metrics_summary`, `org_switch`, `workspace_switch`, ...) stay callable
@@ -188,7 +187,6 @@ respan-mcp/
 │   │   ├── tool-policy.ts    # read-only / destructive annotations, read-only removal
 │   │   └── tool-result.ts    # size budgets, internal-field stripping
 │   ├── production/filter-schema.ts # log_filter_schema_get
-│   ├── pulses/settings.ts    # behavior_disabled_set
 │   ├── account/projects.ts   # project_list, project_switch (workspace_* tools are routed)
 │   └── oauth/                # OAuth 2.1 broker
 ├── vercel.json               # Vercel config (rewrites, function timeout)

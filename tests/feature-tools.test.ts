@@ -49,25 +49,40 @@ describe('model_usage_list filters', () => {
   });
 });
 
-describe('behavior_disabled_set', () => {
-  it('writes the current project, never one the caller names', async () => {
-    const { client, call } = await fixture([
-      { body: { unique_organization_id: 'own-org' } },
-      { body: { disabled_span_behaviors: [] } },
-    ]);
+describe('custom behavior live scoring', () => {
+  it('sends is_scoring_live_traffic on create and on update', async () => {
+    const { client, call } = await fixture([{ body: { id: 'b1' } }]);
     try {
-      await client.callTool({ name: 'behavior_disabled_set', arguments: { disabled_span_behaviors: [], organization_id: 'foreign-org' } });
-      expect(call(1)).toEqual({ path: '/user/organization/own-org/', query: {}, method: 'PATCH', body: { disabled_span_behaviors: [] } });
+      await client.callTool({ name: 'custom_behavior_create', arguments: { name: 'Refund', description: 'The user asks for a refund.', polarity: 'negative', is_scoring_live_traffic: true } });
+      expect(call(0)).toEqual({ method: 'POST', path: '/api/pulses/behaviors/custom/', query: {}, body: { name: 'Refund', description: 'The user asks for a refund.', polarity: 'negative', is_scoring_live_traffic: true } });
+      await client.callTool({ name: 'custom_behavior_update', arguments: { behavior_id: 'b1', is_scoring_live_traffic: false } });
+      expect(call(1)).toEqual({ method: 'PATCH', path: '/api/pulses/behaviors/custom/b1/', query: {}, body: { is_scoring_live_traffic: false } });
     } finally { await client.close(); }
   });
 
-  it('changes nothing when the current project has no identifier', async () => {
-    const { client, fetch } = await fixture([{ body: { name: 'Project' } }]);
+  it('checks one definition or a batch, and drafts suggestions', async () => {
+    const { client, call } = await fixture();
     try {
-      const result = await client.callTool({ name: 'behavior_disabled_set', arguments: { disabled_span_behaviors: [] } });
-      expect(result.isError).toBe(true);
-      expect(text(result)).toContain('no settings were changed');
-      expect(fetch).toHaveBeenCalledTimes(1);
+      await client.callTool({ name: 'custom_behavior_analyze', arguments: { description: 'The user asks for a refund.' } });
+      expect(call(0)).toMatchObject({ method: 'POST', path: '/api/pulses/behaviors/custom/analyze-definition/', body: { description: 'The user asks for a refund.' } });
+      await client.callTool({ name: 'custom_behavior_analyze', arguments: { descriptions: ['a', 'b'] } });
+      expect(call(1)).toMatchObject({ method: 'POST', path: '/api/pulses/behaviors/custom/analyze-definitions/', body: { descriptions: ['a', 'b'] } });
+      await client.callTool({ name: 'custom_behavior_suggest', arguments: { agent_description: 'A support bot.' } });
+      expect(call(2)).toMatchObject({ method: 'POST', path: '/api/pulses/behaviors/custom/suggestions/', body: { agent_description: 'A support bot.' } });
+    } finally { await client.close(); }
+  });
+});
+
+describe('pii and custom guardrail tools', () => {
+  it('route to the PII and custom guardrail endpoints', async () => {
+    const { client, call } = await fixture([{ body: { id: 'g1', name: 'n', description: 'd' } }]);
+    try {
+      await client.callTool({ name: 'pii_preview', arguments: { text: 'Mail jane@example.com', sensitivity: 'LIKELY' } });
+      expect(call(0)).toMatchObject({ method: 'POST', path: '/api/guardrails/pii/preview/', body: { text: 'Mail jane@example.com', sensitivity: 'LIKELY' } });
+      await client.callTool({ name: 'pii_settings_update', arguments: { is_telemetry_enabled: true } });
+      expect(call(1)).toMatchObject({ method: 'PATCH', path: '/api/guardrails/pii/settings/', body: { is_telemetry_enabled: true } });
+      await client.callTool({ name: 'custom_guardrail_get', arguments: { guardrail_id: 'g1' } });
+      expect(call(2)).toMatchObject({ method: 'GET', path: '/api/guardrails/behaviors/custom/g1/' });
     } finally { await client.close(); }
   });
 });

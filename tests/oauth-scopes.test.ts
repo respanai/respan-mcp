@@ -387,7 +387,7 @@ describe('the read-only gate covers the whole tool surface', () => {
     expect(all.map((tool) => tool.name).sort()).toEqual(registeredToolNames().sort());
     for (const name of [
       'monitor_create', 'monitor_update', 'monitor_delete', 'monitor_commit', 'monitor_deploy',
-      'monitor_undeploy', 'behavior_disabled_set', 'project_switch', 'prompt_create',
+      'monitor_undeploy', 'pii_settings_update', 'project_switch', 'prompt_create',
       'prompt_update', 'prompt_draft_create', 'prompt_commit', 'prompt_deploy',
       'custom_behavior_create', 'custom_behavior_update', 'custom_behavior_delete',
     ]) expect(writes, name).toContain(name);
