@@ -1181,25 +1181,6 @@
    "readOnly": true
   },
   {
-   "name": "behavior_disabled_set",
-   "description": "Replace the project's list of disabled behavior keys (built-in name, or custom behavior id). Pass the full list; [] re-enables all.",
-   "inputSchema": {
-    "type": "object",
-    "properties": {
-     "disabled_span_behaviors": {
-      "type": "array",
-      "items": {
-       "type": "string"
-      }
-     }
-    },
-    "required": [
-     "disabled_span_behaviors"
-    ]
-   },
-   "readOnly": false
-  },
-  {
    "name": "behavior_grouped",
    "description": "One behavior's fired count broken down by a log dimension.",
    "inputSchema": {
@@ -1239,7 +1220,7 @@
      },
      "scope": {
       "type": "string",
-      "description": "Count spans (default) or traces"
+      "description": "What one row is: spans (default) or traces"
      },
      "limit": {
       "type": "integer"
@@ -1296,7 +1277,7 @@
   },
   {
    "name": "behavior_guardrail_settings_get",
-   "description": "Which guardrails are enabled for the project (gateway blocking).",
+   "description": "Which guardrails are enabled for the project (gateway blocking). Guardrails block requests; behaviors only watch and count.",
    "inputSchema": {
     "type": "object",
     "properties": {},
@@ -1413,7 +1394,7 @@
   },
   {
    "name": "behavior_list",
-   "description": "The behaviors available to the project (built-in + custom, minus disabled). Each column's key is the behavior name the other tools take.",
+   "description": "The behaviors available to the project (its custom behaviors). Each column's key is the behavior name the other tools take.",
    "inputSchema": {
     "type": "object",
     "properties": {},
@@ -1458,7 +1439,7 @@
      },
      "scope": {
       "type": "string",
-      "description": "Count spans (default) or traces"
+      "description": "What one row is: spans (default) or traces"
      },
      "page": {
       "type": "integer"
@@ -1542,19 +1523,22 @@
      },
      "scope": {
       "type": "string",
-      "description": "Count spans (default) or traces"
+      "description": "What one count is: spans (default), traces or sessions (whole-trace and whole-session verdicts)"
      },
      "granularity": {
-      "type": "string"
+      "type": "string",
+      "description": "Bucket size: minute, hour, day or week"
      },
      "group_by": {
-      "type": "string"
+      "type": "string",
+      "description": "behavior (default, one series per behavior) or polarity"
      },
      "behaviors": {
       "type": "array",
       "items": {
        "type": "string"
-      }
+      },
+      "description": "Behavior keys from behavior_list; omit for all"
      }
     },
     "required": []
@@ -1563,20 +1547,21 @@
   },
   {
    "name": "behavior_verdict_update",
-   "description": "Set a human verdict on one span for one behavior: prob 1 = happened, 0 = not happened. Same label as the Signals buttons.",
+   "description": "Correct one span's verdict for one behavior: prob 1 = it happened, 0 = it didn't. Replaces the scorer's verdict on this span (source becomes human) span lists use it at once, summary and hourly counts within about 10 minutes. Changes only this span: the scorer does not learn from it. 404 when the span has no verdict for this behavior yet.",
    "inputSchema": {
     "type": "object",
     "properties": {
      "unique_id": {
       "type": "string",
-      "description": "Span unique_id"
+      "description": "Span id (unique_id from behavior_span_list or log_list)"
      },
      "behavior": {
       "type": "string",
       "description": "Behavior key from behavior_list"
      },
      "prob": {
-      "type": "number"
+      "type": "number",
+      "description": "1 = happened, 0 = didn't happen"
      }
     },
     "required": [
@@ -1795,7 +1780,7 @@
   },
   {
    "name": "custom_behavior_create",
-   "description": "Create a custom behavior. Suggest and analyze first, and confirm the definition with the user.",
+   "description": "Create a custom behavior. Suggest and analyze first, and confirm the definition with the user. Pass is_scoring_live_traffic true to score production traffic; otherwise it scores datasets only.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -1810,6 +1795,10 @@
      "polarity": {
       "type": "string",
       "description": "positive, negative or neutral"
+     },
+     "is_scoring_live_traffic": {
+      "type": "boolean",
+      "description": "true: score new production spans as they arrive (results land a few minutes after ingest). false: score datasets only. Created off unless set true."
      }
     },
     "required": [
@@ -1903,7 +1892,7 @@
   },
   {
    "name": "custom_behavior_update",
-   "description": "Change a custom behavior's name, description or polarity.",
+   "description": "Change a custom behavior's name, description or polarity, or turn live scoring on or off (is_scoring_live_traffic). Past verdicts keep the definition they were scored against.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -1922,6 +1911,10 @@
      "polarity": {
       "type": "string",
       "description": "positive, negative or neutral"
+     },
+     "is_scoring_live_traffic": {
+      "type": "boolean",
+      "description": "true: score new production spans as they arrive (results land a few minutes after ingest). false: score datasets only. Created off unless set true."
      }
     },
     "required": [
@@ -4873,7 +4866,7 @@
   },
   {
    "name": "guardrail_settings_get",
-   "description": "Get current-project guardrail_settings. JWT only; existing API permissions and validation apply. Updates require review and preserve omitted fields.",
+   "description": "Get current-project guardrail_settings. JWT only; existing API permissions and validation apply. Updates require review and preserve omitted fields. Same as behavior_guardrail_settings_get.",
    "inputSchema": {
     "type": "object",
     "properties": {},
@@ -4883,7 +4876,7 @@
   },
   {
    "name": "guardrail_settings_update",
-   "description": "Update current-project guardrail_settings. JWT only; existing API permissions and validation apply. Updates require review and preserve omitted fields.",
+   "description": "Update current-project guardrail_settings. JWT only; existing API permissions and validation apply. Updates require review and preserve omitted fields. Same as behavior_guardrail_settings_update.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -4901,7 +4894,7 @@
   },
   {
    "name": "guardrail_type_list",
-   "description": "Read current-project builtin and custom guardrail IDs and definitions.",
+   "description": "Read current-project builtin and custom guardrail IDs and definitions. Same as behavior_guardrail_type_list.",
    "inputSchema": {
     "type": "object",
     "properties": {},
