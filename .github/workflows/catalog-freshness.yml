@@ -1,0 +1,77 @@
+name: Catalog freshness
+
+# lib/generated/backend-tools.json is exported from respan-backend's tool
+# registry by scripts/export_backend_tools.py. This job re-runs that export
+# against respan-backend main and fails when the committed catalog differs,
+# i.e. when the catalog has fallen behind (or run ahead of) the backend.
+#
+# Backend changes never touch this repository, so the daily schedule is what
+# catches backend drift; the pull_request trigger checks catalog edits.
+#
+# respan-backend is private: checking it out needs the repository secret
+# BACKEND_DEPLOY_KEY, the private half of a read-only deploy key on
+# respanai/respan-backend. Without it the job fails rather than passing
+# silently.
+
+on:
+  pull_request:
+    paths:
+      - lib/generated/backend-tools.json
+      - scripts/export_backend_tools.py
+      - .github/workflows/catalog-freshness.yml
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog-freshness-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  freshness:
+    name: Catalog matches backend main
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Require the backend deploy key
+        env:
+          BACKEND_DEPLOY_KEY: ${{ secrets.BACKEND_DEPLOY_KEY }}
+        run: |
+          if [ -z "$BACKEND_DEPLOY_KEY" ]; then
+            echo "::error::secret BACKEND_DEPLOY_KEY is not set; cannot read respan-backend"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          path: mcp
+
+      - uses: actions/checkout@v4
+        with:
+          repository: respanai/respan-backend
+          ref: main
+          path: backend
+          ssh-key: ${{ secrets.BACKEND_DEPLOY_KEY }}
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      # The backend's main dependency group; its PyO3 wheels build with the
+      # toolchain pinned in backend/rust-toolchain.toml.
+      - name: Install backend dependencies
+        working-directory: backend
+        run: uv sync --frozen --no-default-groups
+
+      # The exact export command, writing over the committed catalog, then
+      # a diff: any change means the catalog is stale.
+      - name: Export and compare
+        working-directory: backend
+        run: |
+          uv run --frozen --no-sync python ../mcp/scripts/export_backend_tools.py \
+            --out ../mcp/lib/generated/backend-tools.json
+          if ! git -C ../mcp diff --stat --exit-code -- lib/generated/backend-tools.json; then
+            echo "::error::lib/generated/backend-tools.json is stale against respan-backend main; re-run scripts/export_backend_tools.py and commit the result"
+            exit 1
+          fi
