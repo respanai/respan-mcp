@@ -96,6 +96,8 @@ const TERM_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
   requests: ['log'],
   span: ['log', 'span'],
   run: ['run', 'history'],
+  playground: ['prompt', 'run'],
+  try: ['run'],
   publish: ['deploy'],
   release: ['deploy'],
   version: ['version', 'commit'],

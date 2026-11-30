@@ -71,12 +71,23 @@ export function nextStepFor(status: number, retryAfter?: string | null): string 
 export async function rawFetch(
   client: AuthenticatedClient,
   path: string,
-  init: {
-    method?: string;
-    body?: unknown;
-    query?: Record<string, string | number | boolean | undefined>;
-  } = {},
+  init: RawFetchInit = {},
 ): Promise<unknown> {
+  return (await rawFetchWithHeaders(client, path, init)).body;
+}
+
+export interface RawFetchInit {
+  method?: string;
+  body?: unknown;
+  query?: Record<string, string | number | boolean | undefined>;
+}
+
+/** rawFetch, also returning the response headers (e.g. the gateway's log id). */
+export async function rawFetchWithHeaders(
+  client: AuthenticatedClient,
+  path: string,
+  init: RawFetchInit = {},
+): Promise<{ body: unknown; headers: Headers }> {
   const parsedUrl = new URL(path, client.baseUrl);
   for (const [key, value] of Object.entries(init.query ?? {})) {
     if (value !== undefined) parsedUrl.searchParams.set(key, String(value));
@@ -101,7 +112,7 @@ export async function rawFetch(
       { status: res.status },
     );
   }
-  return parsed;
+  return { body: parsed, headers: res.headers };
 }
 
 /**

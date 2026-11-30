@@ -7,7 +7,7 @@ Model Context Protocol (MCP) server for [Respan](https://respan.ai) - access log
 - **Logs and traces** - Query requests and inspect complete execution trees
 - **Behaviors and errors** - Analyze quality signals, errors, and incidents
 - **Monitors** - Manage alerts, versions, deployment, and delivery history
-- **Prompts** - Manage prompt templates and versions
+- **Prompts** - Edit, test (`prompt_run`, billed like any request), deploy and roll back prompt versions
 - **Datasets and evaluators** - Build datasets from logs, replay them as versions and compare scores, test graders; Experiments are legacy and read-only
 - **Project settings** - API keys, caches, exports, webhooks, tags, saved views and limits
 - **Tool search** - Everyday tools are listed; `tool_search` and `tool_run` reach the rest
