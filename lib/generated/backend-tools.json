@@ -5123,7 +5123,7 @@
      },
      "condition_policy": {
       "type": "object",
-      "description": "Conditions an item must ALL meet, one per field: {field: {\"operator\": ..., \"value\": ...}}. Fields: source_type, severity, environment, provider, error_code, fault_domain, status_code, title. source_type values: error, behavior, access_request, safety_notice, workflow_failure, span, trace (a monitor, automation or report whose run failed on your settings is workflow_failure). source_type, severity, environment, provider, error_code and fault_domain take no operator (equals), not, in or not_in (a list value); status_code also takes gt, gte, lt, lte; title takes only ilike (contains, ignoring case). Example: {\"source_type\": {\"value\": \"workflow_failure\"}}"
+      "description": "Conditions an item must ALL meet, one per field: {field: {\"operator\": ..., \"value\": ...}}. Fields: source_type, severity, environment, provider, error_code, fault_domain, status_code, title. source_type values: error, behavior, safety_notice, workflow_failure (a monitor, automation or report whose run failed on your settings is workflow_failure). Rules never act on items sent to specific people (access requests, spans or traces assigned to someone). source_type, severity, environment, provider, error_code and fault_domain take no operator (equals), not, in or not_in (a list value); status_code also takes gt, gte, lt, lte; title takes only ilike (contains, ignoring case). Example: {\"source_type\": {\"value\": \"workflow_failure\"}}"
      },
      "actions": {
       "type": "object",
@@ -5222,7 +5222,7 @@
      },
      "condition_policy": {
       "type": "object",
-      "description": "Conditions an item must ALL meet, one per field: {field: {\"operator\": ..., \"value\": ...}}. Fields: source_type, severity, environment, provider, error_code, fault_domain, status_code, title. source_type values: error, behavior, access_request, safety_notice, workflow_failure, span, trace (a monitor, automation or report whose run failed on your settings is workflow_failure). source_type, severity, environment, provider, error_code and fault_domain take no operator (equals), not, in or not_in (a list value); status_code also takes gt, gte, lt, lte; title takes only ilike (contains, ignoring case). Example: {\"source_type\": {\"value\": \"workflow_failure\"}}"
+      "description": "Conditions an item must ALL meet, one per field: {field: {\"operator\": ..., \"value\": ...}}. Fields: source_type, severity, environment, provider, error_code, fault_domain, status_code, title. source_type values: error, behavior, safety_notice, workflow_failure (a monitor, automation or report whose run failed on your settings is workflow_failure). Rules never act on items sent to specific people (access requests, spans or traces assigned to someone). source_type, severity, environment, provider, error_code and fault_domain take no operator (equals), not, in or not_in (a list value); status_code also takes gt, gte, lt, lte; title takes only ilike (contains, ignoring case). Example: {\"source_type\": {\"value\": \"workflow_failure\"}}"
      },
      "actions": {
       "type": "object",
