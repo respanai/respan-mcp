@@ -58,7 +58,8 @@ export interface BackendRoute {
    * What `user_confirmation` must equal before the request is sent: an
    * argument (the selected id), or `record:<field>` of the record the request
    * path reads with GET first (its name). Never sent. Alternatives
-   * (`cache_id|cache_key`) confirm the first one the call passes.
+   * (`cache_id|cache_key`) confirm the first one the call passes; a false
+   * boolean (`all: false`) is not passing it.
    */
   confirm?: string;
   /** A fixed phrase the user types in place of the selected argument's value (`all` → `clear_all`). */
@@ -182,7 +183,7 @@ async function assertConfirmed(client: AuthenticatedClient, route: BackendRoute,
   if (!route.confirm) return;
   if (route.isConfirmingOnlyWhenGiven && args[route.confirm] === undefined) return;
   const alternatives = route.confirm.split(CONFIRM_ALTERNATIVE);
-  const key = alternatives.find((candidate) => isPresent(args[candidate]));
+  const key = alternatives.find((candidate) => isPresent(args[candidate]) && args[candidate] !== false);
   if (alternatives.length > 1 && key === undefined) {
     throw new Error(`Nothing was changed. Provide one of: ${alternatives.join(', ')}.`);
   }
