@@ -46,7 +46,7 @@ export const FOLDED_TOOL_GROUPS: Readonly<Record<string, string>> = {
   automation: 'Automations (online eval pipelines): versions, deploy, run history, eval scores.',
   report: 'Scheduled report digests: versions, deploy, delivery history.',
   simulation: 'Prompt simulation datasets, scenarios and runs.',
-  redteam: 'Red-team campaigns, reports, events and sandbox runs.',
+  redteam: 'Red-team campaigns: launch, status, reports and events.',
   annotation: 'Human review annotation queues and items.',
   score: 'Log-level score records.',
   schema: 'Saved JSON schemas for structured output.',

@@ -58,6 +58,8 @@ export const TOOL_ALIASES: Readonly<Record<string, string>> = {
   simulation_dataset_get: "simulation_scenario_set_get",
   simulation_dataset_create: "simulation_scenario_set_create",
   simulation_dataset_delete: "simulation_scenario_set_delete",
+  // The backend catalog's name for the red-team launch.
+  redteam_sandbox_run: "redteam_campaign_create",
   // Older names.
   list_logs: "span_list",
   get_log_detail: "span_get",
