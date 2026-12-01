@@ -28,6 +28,18 @@ export function createClient(auth: AuthConfig, baseUrl?: string): AuthenticatedC
   };
 }
 
+const BEARER_PREFIX = 'Bearer ';
+/** A backend sign-in token (a JWT: three base64url parts); API keys never look like one. */
+const JWT_SHAPE = /^eyJ[\w-]*\.[\w-]+\.[\w-]+$/;
+
+/**
+ * True when the connection calls the backend with a sign-in (OAuth, or a
+ * `respan login` session), not an API key.
+ */
+export function isSignInSession(client: AuthenticatedClient): boolean {
+  return client.auth.startsWith(BEARER_PREFIX) && JWT_SHAPE.test(client.auth.slice(BEARER_PREFIX.length));
+}
+
 /** True when rawFetch failed with a 401: the backend did not accept the caller's credentials. */
 export function isUnauthorized(error: unknown): boolean {
   return error instanceof Error && /^401\b/.test(error.message);

@@ -60,6 +60,11 @@ export interface BackendRoute {
    * path reads with GET first (its name). Never sent.
    */
   confirm?: string;
+  /**
+   * `confirm` names an optional argument, checked only when the call passes
+   * it: a null value is confirmed by typing "null".
+   */
+  isConfirmingOnlyWhenGiven?: boolean;
   /** Refuse when the record at the request path is the API key this connection uses. */
   isRefusingOwnKey?: boolean;
   /**
@@ -75,6 +80,7 @@ const SUMMARY_ONLY_PAGE_SIZE = 1;
 const RESULTS_KEY = 'results';
 export const CONFIRMATION_ARG = 'user_confirmation';
 const RECORD_PREFIX = 'record:';
+const NULL_CONFIRMATION = 'null';
 const KEY_PREFIX_FIELD = 'prefix';
 const BEARER_PREFIX = 'Bearer ';
 
@@ -163,9 +169,11 @@ async function assertConfirmed(client: AuthenticatedClient, route: BackendRoute,
     }
   }
   if (!route.confirm) return;
-  const expected = route.confirm.startsWith(RECORD_PREFIX)
+  if (route.isConfirmingOnlyWhenGiven && args[route.confirm] === undefined) return;
+  const selected = route.confirm.startsWith(RECORD_PREFIX)
     ? record[route.confirm.slice(RECORD_PREFIX.length)]
     : args[route.confirm];
+  const expected = route.isConfirmingOnlyWhenGiven && selected === null ? NULL_CONFIRMATION : selected;
   const given = args[CONFIRMATION_ARG];
   if (!isPresent(expected) || String(expected) === '' || String(given ?? '') !== String(expected)) {
     const what = route.confirm.startsWith(RECORD_PREFIX) ? `its exact ${route.confirm.slice(RECORD_PREFIX.length)}` : `the exact ${route.confirm}`;

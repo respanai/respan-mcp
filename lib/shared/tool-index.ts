@@ -11,7 +11,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { ListToolsRequestSchema, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { resolveToolName, rewriteArguments } from './tool-aliases.js';
+import { RETIRED_TOOLS, oldArgumentsMessage, resolveToolName, rewriteArguments } from './tool-aliases.js';
 import { hiddenWriteToolsOf } from './tool-policy.js';
 import { FULL_CONTRACTS, compactText } from './backend-tool.js';
 import { READ_ONLY_WORKSPACE_TOOL } from './tool-result.js';
@@ -245,9 +245,20 @@ function jsonResult(value: unknown, isError = false) {
  */
 export function applyToolIndex(server: McpServer, listAll: boolean): void {
   const listAllTools = requestHandler(server, 'tools/list');
-  const callTool = requestHandler(server, 'tools/call');
   const hidden = hiddenWriteToolsOf(server);
   const registered = (server as unknown as { _registeredTools: Record<string, { annotations?: { readOnlyHint?: boolean } }> })._registeredTools;
+  const callRegistered = requestHandler(server, 'tools/call');
+  // A retired tool, or a current one called the old way, gets a tool error
+  // naming what to call instead, by name or through tool_run.
+  const callTool: Handler = async (request, extra) => {
+    const params = (request as { params?: { name?: unknown; arguments?: unknown } } | null)?.params;
+    const name = typeof params?.name === 'string' ? params.name : '';
+    if (Object.hasOwn(RETIRED_TOOLS, name)) return jsonResult({ error: { code: 'tool_replaced', message: RETIRED_TOOLS[name] } }, true);
+    const oldArguments = Object.hasOwn(registered, name) ? oldArgumentsMessage(name, params?.arguments) : undefined;
+    if (oldArguments) return jsonResult({ error: { code: 'arguments_changed', message: oldArguments } }, true);
+    return callRegistered(request, extra);
+  };
+  (server.server as unknown as { _requestHandlers: Map<string, Handler> })._requestHandlers.set('tools/call', callTool);
   const canWrite = Object.values(registered).some((tool) => tool.annotations?.readOnlyHint !== true);
 
   const catalog = async (): Promise<Tool[]> => {

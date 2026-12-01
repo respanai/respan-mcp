@@ -136,6 +136,20 @@ describe('destructive settings tools', () => {
 });
 
 describe('retention_get', () => {
+  it('on a sign-in, reads the session\'s current project, so a project with no API keys works', async () => {
+    const { client, call, fetch } = await fixture([
+      { body: { unique_organization_id: 'proj-2', name: 'Proj' } },
+      { body: { effective_logs_retention_period_in_days: 14, logs_retention_source: 'workspace', logs_retention_period_in_days: null } },
+    ], { token: 'eyJhbGciOiJIUzI1NiJ9.eyJ1c2VyIjoxfQ.c2lnbmF0dXJl' });
+    try {
+      const result = await client.callTool({ name: 'retention_get', arguments: {} });
+      expect(call(0)).toMatchObject({ method: 'GET', path: '/auth/current-organization/' });
+      expect(call(1)).toMatchObject({ method: 'GET', path: '/user/organization/proj-2/' });
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(text(result))).toEqual({ project_id: 'proj-2', effective_logs_retention_period_in_days: 14, logs_retention_source: 'workspace', logs_retention_period_in_days: null });
+    } finally { await client.close(); }
+  });
+
   it('reads the project from a key row, then returns only its retention fields', async () => {
     const { client, call } = await fixture([
       { body: { results: [{ id: 'k1', project: 'proj-1' }] } },

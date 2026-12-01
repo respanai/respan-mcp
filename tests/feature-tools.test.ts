@@ -335,12 +335,35 @@ describe('simulation tools', () => {
   it('creates a scenario set, adds a scenario and runs the set over the simulation endpoints', async () => {
     const { client, call } = await fixture([{ status: 201, body: { id: 's1' } }]);
     try {
-      await client.callTool({ name: 'simulation_scenario_set_create', arguments: { prompt_id: 'p1', scenario_count: 1 } });
+      await client.callTool({ name: 'simulation_scenario_set_create', arguments: { prompt_id: 'p1', scenario_count: 1, user_confirmation: 'p1' } });
       expect(call(0)).toEqual({ method: 'POST', path: '/simulation/datasets/', query: {}, body: { prompt_id: 'p1', scenario_count: 1 } });
       await client.callTool({ name: 'simulation_scenario_create', arguments: { dataset_id: 's1', spec } });
       expect(call(1)).toEqual({ method: 'POST', path: '/simulation/scenarios/', query: {}, body: { dataset_id: 's1', spec } });
-      await client.callTool({ name: 'simulation_run', arguments: { dataset_id: 's1', prompt_version_id: 'p1-2' } });
+      await client.callTool({ name: 'simulation_run', arguments: { dataset_id: 's1', prompt_version_id: 'p1-2', user_confirmation: 's1' } });
       expect(call(2)).toEqual({ method: 'POST', path: '/simulation/runs/', query: {}, body: { dataset_id: 's1', prompt_version_id: 'p1-2' } });
+    } finally { await client.close(); }
+  });
+
+  it('refuses to spend credits on a set or a run without the typed confirmation, before any request', async () => {
+    const { client, fetch } = await fixture([{ status: 201, body: { id: 's1' } }]);
+    try {
+      for (const [name, args] of [
+        ['simulation_scenario_set_create', { prompt_id: 'p1', user_confirmation: 'p2' }],
+        ['simulation_run', { dataset_id: 's1', user_confirmation: 's2' }],
+      ] as const) {
+        const result = await client.callTool({ name, arguments: args });
+        expect(result.isError, name).toBe(true);
+        expect(text(result), name).toContain('user_confirmation');
+      }
+      expect(fetch).not.toHaveBeenCalled();
+      const found = await client.callTool({ name: 'tool_search', arguments: { keywords: 'select:simulation_scenario_set_create,simulation_run' } });
+      const tools = JSON.parse(text(found)).tools as Array<{ name: string; description: string; inputSchema: { required: string[] } }>;
+      expect(tools).toHaveLength(2);
+      for (const tool of tools) {
+        expect(tool.description, tool.name).toMatch(/^COSTS CREDITS/);
+        expect(tool.description, tool.name).toContain('billed to the project');
+        expect(tool.inputSchema.required, tool.name).toContain('user_confirmation');
+      }
     } finally { await client.close(); }
   });
 
@@ -363,6 +386,50 @@ describe('simulation tools', () => {
       const result = await client.callTool({ name: 'tool_run', arguments: { name: 'simulation_dataset_get', arguments: { dataset_id: 's1' } } });
       expect(result.isError).toBeFalsy();
       expect(call(0)).toEqual({ method: 'GET', path: '/simulation/datasets/s1/', query: {}, body: undefined });
+    } finally { await client.close(); }
+  });
+
+  it('names the new arguments to an old-shape scenario update or delete, before any request', async () => {
+    const { client, fetch } = await fixture();
+    try {
+      const update = await client.callTool({ name: 'simulation_scenario_update', arguments: { scenario_id: 'r1', title: 'New', is_enabled: false } });
+      expect(update.isError).toBe(true);
+      expect(text(update)).toContain('scenario_dataset_id');
+      expect(text(update)).toContain('spec.title');
+      const removed = await client.callTool({ name: 'tool_run', arguments: { name: 'simulation_scenario_delete', arguments: { scenario_id: 'r1', user_confirmation: 'r1' } } });
+      expect(removed.isError).toBe(true);
+      expect(text(removed)).toContain('scenario_dataset_id');
+      expect(fetch).not.toHaveBeenCalled();
+    } finally { await client.close(); }
+  });
+
+  it('serves the old run report and event reads as the run\'s rows', async () => {
+    const { client, call } = await fixture([{ body: { results: [] } }]);
+    try {
+      for (const name of ['simulation_report_get', 'simulation_event_list']) {
+        const result = await client.callTool({ name: 'tool_run', arguments: { name, arguments: { run_id: 'v1' } } });
+        expect(result.isError, name).toBeFalsy();
+      }
+      expect(call(0)).toMatchObject({ method: 'POST', path: '/api/datasets/v1/logs/list/' });
+      expect(call(1)).toMatchObject({ method: 'POST', path: '/api/datasets/v1/logs/list/' });
+    } finally { await client.close(); }
+  });
+
+  it('says what replaced the other retired simulation reads, by name or through tool_run', async () => {
+    const { client, fetch } = await fixture();
+    try {
+      for (const [name, replacement] of [
+        ['simulation_run_get', 'dataset_version_get'],
+        ['simulation_run_history', 'dataset_version_list'],
+        ['simulation_scenario_get', 'simulation_scenario_set_get'],
+      ]) {
+        const direct = await client.callTool({ name, arguments: { run_id: 'v1' } });
+        expect(direct.isError, name).toBe(true);
+        expect(text(direct), name).toContain(`replaced by ${replacement}`);
+        const viaRun = await client.callTool({ name: 'tool_run', arguments: { name, arguments: {} } });
+        expect(text(viaRun), name).toContain(`replaced by ${replacement}`);
+      }
+      expect(fetch).not.toHaveBeenCalled();
     } finally { await client.close(); }
   });
 

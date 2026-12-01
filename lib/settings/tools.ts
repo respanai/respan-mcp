@@ -10,7 +10,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { BackendRoute } from '../shared/backend-route.js';
 import { BACKEND_TOOLS, registerBackendTool, type BackendToolContract } from '../shared/backend-tool.js';
-import { rawFetch, type AuthenticatedClient } from '../shared/client.js';
+import { isSignInSession, rawFetch, type AuthenticatedClient } from '../shared/client.js';
 import { READ_ONLY_WORKSPACE_TOOL } from '../shared/tool-result.js';
 
 /** A catalog contract served under `name` with its own description. */
@@ -123,22 +123,31 @@ Retention is changed in Settings > Data retention, not through this server: a sh
 const RETENTION_FIELDS = ['effective_logs_retention_period_in_days', 'logs_retention_source', 'logs_retention_period_in_days'] as const;
 
 const KEY_LIST_PATH = '/api/keys/list/';
+const CURRENT_PROJECT_PATH = '/auth/current-organization/';
 const projectPath = (projectId: string) => `/user/organization/${encodeURIComponent(projectId)}/`;
 
 /**
- * The current project's id. API keys cannot read the current-project
- * endpoint, but every key row (revoked ones too) names the project it belongs to.
+ * The current project's id. A sign-in reads the session's current project,
+ * as project_list does. API keys cannot read that endpoint, but every key row
+ * (revoked ones too) names its project, and an API key connection always has
+ * its own key to list.
  */
 async function currentProjectId(client: AuthenticatedClient): Promise<string> {
-  const page = await rawFetch(client, KEY_LIST_PATH, {
-    method: 'POST',
-    query: { page_size: 1, include_revoked: true },
-    body: {},
-  }) as { results?: Array<{ project?: unknown; unique_organization_id?: unknown }> } | null;
-  const row = page?.results?.[0];
-  const projectId = row?.project ?? row?.unique_organization_id;
+  let projectId: unknown;
+  if (isSignInSession(client)) {
+    const current = await rawFetch(client, CURRENT_PROJECT_PATH, { method: 'GET' }) as { unique_organization_id?: unknown } | null;
+    projectId = current?.unique_organization_id;
+  } else {
+    const page = await rawFetch(client, KEY_LIST_PATH, {
+      method: 'POST',
+      query: { page_size: 1, include_revoked: true },
+      body: {},
+    }) as { results?: Array<{ project?: unknown; unique_organization_id?: unknown }> } | null;
+    const row = page?.results?.[0];
+    projectId = row?.project ?? row?.unique_organization_id;
+  }
   if (typeof projectId !== 'string' || !projectId) {
-    throw new Error('Could not tell which project this connection belongs to: it has no API keys to read it from.');
+    throw new Error('Could not tell which project this connection belongs to. Call project_list to see the active project.');
   }
   return projectId;
 }

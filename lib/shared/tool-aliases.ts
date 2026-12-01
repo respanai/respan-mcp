@@ -58,6 +58,10 @@ export const TOOL_ALIASES: Readonly<Record<string, string>> = {
   simulation_dataset_get: "simulation_scenario_set_get",
   simulation_dataset_create: "simulation_scenario_set_create",
   simulation_dataset_delete: "simulation_scenario_set_delete",
+  // A simulation run's per-scenario report and conversations are the rows of
+  // its dataset version: dataset_log_list with the run id as dataset_id.
+  simulation_report_get: "dataset_log_list",
+  simulation_event_list: "dataset_log_list",
   // The backend catalog's name for the red-team launch.
   redteam_sandbox_run: "redteam_campaign_create",
   // Older names.
@@ -118,7 +122,41 @@ export const ARGUMENT_ALIASES: Readonly<Record<string, Readonly<Record<string, s
   score_create: { log_id: "span_id" },
   session_get: { session_id: "session_identifier", thread_identifier: "session_identifier", thread_id: "session_identifier" },
   webhook_config_list: { is_active: "active" },
+  // simulation_report_get and simulation_event_list took the run id.
+  dataset_log_list: { run_id: "dataset_id" },
 };
+
+const SCENARIO_SET_TARGET = "generation_config.target_dataset_id from simulation_scenario_set_get";
+
+/**
+ * Tools no longer served whose callers need other arguments, so no alias
+ * fits: a call gets this message as a tool error instead of "unknown tool".
+ */
+export const RETIRED_TOOLS: Readonly<Record<string, string>> = {
+  simulation_run_get: `simulation_run_get was replaced by dataset_version_get: pass the scenario set's scenarios dataset (${SCENARIO_SET_TARGET}) as dataset_id and the run id as version_id.`,
+  simulation_run_history: `simulation_run_history was replaced by dataset_version_list: pass the scenario set's scenarios dataset (${SCENARIO_SET_TARGET}) as dataset_id, not the set id.`,
+  simulation_scenario_get: "simulation_scenario_get was replaced by simulation_scenario_set_get: its scenarios list each scenario's id, title, source and spec.",
+};
+
+/** Old-shape arguments of a current tool: the tool, and what it lacks. */
+const OLD_SCENARIO_CALL = (tool: string, rest: string) =>
+  `${tool} now takes scenario_dataset_id (${SCENARIO_SET_TARGET}) and scenario_id${rest}. Nothing was changed.`;
+
+/**
+ * A tool error for a call to a current tool with the arguments it took
+ * before, when they cannot be mapped. Undefined otherwise.
+ */
+export function oldArgumentsMessage(tool: string, args: unknown): string | undefined {
+  const given = args && typeof args === "object" ? args as Record<string, unknown> : {};
+  // Before #77 these took a /simulation/scenarios/ id alone, which cannot be
+  // traced back to its scenarios dataset.
+  if (given.scenario_dataset_id !== undefined) return undefined;
+  if (tool === "simulation_scenario_update") {
+    return OLD_SCENARIO_CALL(tool, ", with the whole spec (title is spec.title). is_enabled and order no longer exist: remove a scenario with simulation_scenario_delete");
+  }
+  if (tool === "simulation_scenario_delete") return OLD_SCENARIO_CALL(tool, ", with user_confirmation (the scenario id the user typed)");
+  return undefined;
+}
 
 /** The deprecated argument names `args` uses for `tool` (a current name). */
 export function deprecatedArguments(tool: string, args: unknown): string[] {
