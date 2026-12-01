@@ -209,8 +209,125 @@ describe('ab_test tools', () => {
   it('ab_test_stop stops the run', async () => {
     const { client, call } = await fixture();
     try {
-      await client.callTool({ name: 'ab_test_stop', arguments: { ab_test_id: 'ab1' } });
+      await client.callTool({ name: 'ab_test_stop', arguments: { ab_test_id: 'ab1', user_confirmation: 'ab1' } });
       expect(call()).toEqual({ method: 'PATCH', path: '/api/datasets/ab1/run/', query: {}, body: { status: 'stopped' } });
+    } finally { await client.close(); }
+  });
+});
+
+describe('typed confirmation on destructive and credit-spending tools', () => {
+  // [tool, arguments without user_confirmation, the id the user types, the request it sends]
+  const BY_ID: ReadonlyArray<readonly [string, Record<string, unknown>, string, { method: string; path: string }]> = [
+    ['ab_test_stop', { ab_test_id: 'ab1' }, 'ab1', { method: 'PATCH', path: '/api/datasets/ab1/run/' }],
+    ['dataset_version_cancel', { dataset_id: 'v1' }, 'v1', { method: 'PATCH', path: '/api/datasets/v1/run/' }],
+    ['automation_undeploy', { automation_id: 'w1' }, 'w1', { method: 'DELETE', path: '/api/workflows/w1/deployments/' }],
+    ['evaluator_undeploy', { evaluator_id: 'w2' }, 'w2', { method: 'DELETE', path: '/api/workflows/w2/deployments/' }],
+    ['monitor_undeploy', { monitor_id: 'w3' }, 'w3', { method: 'DELETE', path: '/api/workflows/w3/deployments/' }],
+    ['report_undeploy', { report_id: 'w4' }, 'w4', { method: 'DELETE', path: '/api/workflows/w4/deployments/' }],
+    ['custom_behavior_delete', { behavior_id: 'b1' }, 'b1', { method: 'DELETE', path: '/api/pulses/behaviors/custom/b1/' }],
+    ['dataset_log_bulk_delete', { dataset_id: 'd1', unique_ids: ['r1', 'r2'] }, 'd1', { method: 'DELETE', path: '/api/datasets/d1/logs/import/' }],
+    ['dataset_log_delete', { dataset_id: 'd1', unique_id: 'r1' }, 'r1', { method: 'DELETE', path: '/api/datasets/d1/logs/r1/' }],
+    ['inbox_rule_delete', { rule_id: 'i1' }, 'i1', { method: 'DELETE', path: '/api/triage/rules/i1/' }],
+    ['notification_method_delete', { notification_method_id: 'n1' }, 'n1', { method: 'DELETE', path: '/user/organization-notification-methods/n1/' }],
+    ['route_delete', { name: 'openai/gpt-6-luna' }, 'openai/gpt-6-luna', { method: 'DELETE', path: '/api/routes/openai/gpt-6-luna/' }],
+    ['saved_dashboard_delete', { dashboard_id: 'sd1' }, 'sd1', { method: 'DELETE', path: '/api/dashboards/sd1/' }],
+    ['saved_view_delete', { saved_view_id: 'sv1' }, 'sv1', { method: 'DELETE', path: '/api/saved-filter/sv1/' }],
+    ['schema_delete', { schema_id: 's1' }, 's1', { method: 'DELETE', path: '/api/response-format-presets/s1/' }],
+    ['tag_assignment_delete', { tag_id: 't1', feature_type: 'prompts', object_id: 'o1' }, 't1', { method: 'DELETE', path: '/api/tag-assignments/prompts/tags/t1/objects/o1/' }],
+    ['dataset_eval_run', { dataset_id: 'd1', is_scoring_behaviors: true }, 'd1', { method: 'POST', path: '/api/datasets/d1/evals/runs/' }],
+    ['dataset_version_create', { dataset_id: 'd1', workflow: [{ type: 'completion', config: { model: 'gpt-4.1-mini' } }] }, 'd1', { method: 'POST', path: '/api/datasets/d1/versions/' }],
+    ['evaluator_run_now', { evaluator_id: 'e1:2' }, 'e1:2', { method: 'POST', path: '/api/workflow-runs/' }],
+  ];
+  // [tool, arguments without user_confirmation, the record path read first]
+  const BY_NAME: ReadonlyArray<readonly [string, Record<string, unknown>, string]> = [
+    ['automation_delete', { automation_id: 'w1' }, '/api/workflows/w1/'],
+    ['evaluator_delete', { evaluator_id: 'w2' }, '/api/workflows/w2/'],
+    ['monitor_delete', { monitor_id: 'w3' }, '/api/workflows/w3/'],
+    ['report_delete', { report_id: 'w4' }, '/api/workflows/w4/'],
+    ['dataset_delete', { dataset_id: 'd1' }, '/api/datasets/d1/'],
+    ['grader_delete', { grader_id: 'g1' }, '/api/evaluators/g1/'],
+    ['prompt_delete', { prompt_id: 'p1' }, '/api/prompts/p1/'],
+  ];
+  const SPENDING = new Set(['dataset_eval_run', 'dataset_version_create', 'evaluator_run_now']);
+
+  it('mark every confirmed tool destructive, credit-spending runs included, so auto-approving clients still ask', async () => {
+    const { client } = await fixture();
+    try {
+      const names = [...BY_ID.map(([tool]) => tool), ...BY_NAME.map(([tool]) => tool)];
+      const found = await client.callTool({ name: 'tool_search', arguments: { keywords: `select:${names.join(',')}` } });
+      const listed = new Map((JSON.parse(text(found)).tools as Array<{ name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }>).map((tool) => [tool.name, tool]));
+      for (const name of names) {
+        const tool = listed.get(name);
+        expect(tool, name).toBeDefined();
+        expect(tool?.annotations?.destructiveHint, name).toBe(true);
+        expect(tool?.annotations?.readOnlyHint, name).toBe(false);
+      }
+    } finally { await client.close(); }
+  });
+
+  it('refuse a call without the id typed back, or with another value, before any request', async () => {
+    const { client, fetch } = await fixture();
+    try {
+      for (const [name, args, typed] of BY_ID) {
+        for (const user_confirmation of [undefined, '', `${typed}x`]) {
+          const result = await client.callTool({ name: 'tool_run', arguments: { name, arguments: { ...args, user_confirmation } } });
+          expect(result.isError, `${name} ${user_confirmation}`).toBe(true);
+          expect(text(result), name).toContain('user_confirmation');
+        }
+      }
+      expect(fetch).not.toHaveBeenCalled();
+    } finally { await client.close(); }
+  });
+
+  it('send the request once the id is typed back, without the confirmation', async () => {
+    const { client, call } = await fixture();
+    try {
+      for (const [index, [name, args, typed, request]] of BY_ID.entries()) {
+        const result = await client.callTool({ name, arguments: { ...args, user_confirmation: typed } });
+        expect(result.isError, name).toBeFalsy();
+        expect(call(index), name).toMatchObject(request);
+        expect(JSON.stringify(call(index)), name).not.toContain('user_confirmation');
+      }
+    } finally { await client.close(); }
+  });
+
+  it('confirm a delete by the name it reads first, refusing the id', async () => {
+    for (const [name, args, path] of BY_NAME) {
+      const { client, call, fetch } = await fixture([{ body: { id: 'x', name: 'Support triage' } }]);
+      try {
+        const id = String(Object.values(args)[0]);
+        for (const user_confirmation of [id, '', undefined]) {
+          const refused = await client.callTool({ name: 'tool_run', arguments: { name, arguments: { ...args, user_confirmation } } });
+          expect(refused.isError, `${name} ${user_confirmation}`).toBe(true);
+          expect(text(refused), name).toContain('user_confirmation');
+        }
+        // Only the id reached the record read; a missing or empty value is refused by the schema or before it.
+        const reads = fetch.mock.calls.length;
+        for (let i = 0; i < reads; i++) expect(call(i), name).toMatchObject({ method: 'GET', path });
+        expect(call(0), name).toMatchObject({ method: 'GET', path });
+        await client.callTool({ name, arguments: { ...args, user_confirmation: 'Support triage' } });
+        expect(call(reads + 1), name).toMatchObject({ method: 'DELETE', path });
+      } finally { await client.close(); }
+    }
+  });
+
+  it('require user_confirmation in every schema and say so in the description', async () => {
+    const { client } = await fixture();
+    try {
+      const names = [...BY_ID.map(([name]) => name), ...BY_NAME.map(([name]) => name)];
+      const found = await client.callTool({ name: 'tool_search', arguments: { keywords: `select:${names.join(',')}` } });
+      const tools = JSON.parse(text(found)).tools as Array<{ name: string; description: string; inputSchema: { properties: Record<string, unknown>; required: string[] } }>;
+      expect(tools.map((tool) => tool.name).sort()).toEqual([...names].sort());
+      for (const tool of tools) {
+        expect(tool.inputSchema.required, tool.name).toContain('user_confirmation');
+        expect(tool.inputSchema.properties, tool.name).toHaveProperty('user_confirmation');
+        expect(tool.inputSchema.properties, tool.name).not.toHaveProperty('is_confirmed');
+        expect(tool.description, tool.name).toMatch(/\btype\b|confirm/i);
+        if (SPENDING.has(tool.name)) {
+          expect(tool.description, tool.name).toMatch(/^COSTS CREDITS/);
+          expect(tool.description, tool.name).toContain('billed to the project');
+        }
+      }
     } finally { await client.close(); }
   });
 });

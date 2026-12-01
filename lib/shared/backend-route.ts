@@ -151,6 +151,11 @@ export function forwardedArgs(route: BackendRoute): Set<string> {
   return keys;
 }
 
+/** What the user types to confirm, for a route's `confirm`: "Its exact name" or "The exact policy_id". */
+function confirmationTarget(confirm: string): string {
+  return confirm.startsWith(RECORD_PREFIX) ? `Its exact ${confirm.slice(RECORD_PREFIX.length)}` : `The exact ${confirm}`;
+}
+
 /**
  * Checks `user_confirmation` against what the route's `confirm` names, and
  * refuses to revoke the caller's own key, before a destructive request is sent.
@@ -176,8 +181,7 @@ async function assertConfirmed(client: AuthenticatedClient, route: BackendRoute,
   const expected = route.isConfirmingOnlyWhenGiven && selected === null ? NULL_CONFIRMATION : selected;
   const given = args[CONFIRMATION_ARG];
   if (!isPresent(expected) || String(expected) === '' || String(given ?? '') !== String(expected)) {
-    const what = route.confirm.startsWith(RECORD_PREFIX) ? `its exact ${route.confirm.slice(RECORD_PREFIX.length)}` : `the exact ${route.confirm}`;
-    throw new Error(`Nothing was changed. Ask the user to confirm by typing ${what}, then pass it as ${CONFIRMATION_ARG}.`);
+    throw new Error(`Nothing was changed. Ask the user to confirm by typing ${confirmationTarget(route.confirm).toLowerCase()}, then pass it as ${CONFIRMATION_ARG}.`);
   }
 }
 
@@ -317,13 +321,19 @@ function routedContract(name: string, route: BackendRoute, published: ReadonlySe
   if (!contract) throw new Error(`registerRoutedTools: '${name}' is not in lib/generated/backend-tools.json`);
   const sent = forwardedArgs(route);
   const { properties = {}, required = [], ...schema } = contract.inputSchema;
+  // A confirmed route always takes user_confirmation, even when its catalog
+  // contract has none, and needs it unless it confirms an optional argument.
+  const confirmed = route.confirm
+    ? { [CONFIRMATION_ARG]: properties[CONFIRMATION_ARG] ?? { type: 'string', description: `${confirmationTarget(route.confirm)}, as the user typed it to confirm.` } }
+    : {};
+  const isConfirmationRequired = route.confirm !== undefined && !route.isConfirmingOnlyWhenGiven;
   return {
     ...contract,
     description: withRequirement(alignText(contract.description, published), route.requires),
     inputSchema: alignSchema({
       ...schema,
-      properties: Object.fromEntries(Object.entries(properties).filter(([key]) => sent.has(key))),
-      required: required.filter((key) => sent.has(key)),
+      properties: Object.fromEntries(Object.entries({ ...properties, ...confirmed }).filter(([key]) => sent.has(key))),
+      required: [...new Set([...required, ...(isConfirmationRequired ? [CONFIRMATION_ARG] : [])])].filter((key) => sent.has(key)),
     }, published) as BackendToolContract['inputSchema'],
   };
 }
