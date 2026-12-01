@@ -171,6 +171,13 @@ Settings deletes and revokes (`webhook_config_delete`, `limit_policy_delete`,
 `api_key_customer_revoke`) take `user_confirmation`, the id the user typed (the
 name for keys and integrations), and refuse a mismatch before any request;
 `api_key_customer_revoke` also refuses the key the connection itself uses.
+Every other delete, removal and undeploy, `ab_test_stop`, and the credit-spending
+runs (`dataset_eval_run`, `dataset_version_create`, `evaluator_run_now`,
+`simulation_*`, `redteam_campaign_create`) do the same: the id the user typed,
+or the name where the catalog asks for it (automations, evaluators, monitors,
+reports, datasets, graders, prompts, read from the record first). A route's
+`confirm` adds `user_confirmation` to its schema, required unless it confirms
+an optional argument (`workspace_update`'s retention).
 
 **Read-only connections** (OAuth without "Also allow changes", or
 `/mcp/readonly`) see only tools annotated read-only; `tool_run` refuses the rest

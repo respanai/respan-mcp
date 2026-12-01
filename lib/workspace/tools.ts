@@ -57,9 +57,10 @@ A shorter retention window deletes older logs for good. So any call with logs_re
 
 RETURNS the workspace.`;
 
-function catalogContract(source: string, description: string, extra: Record<string, JsonSchema> = {}): BackendToolContract {
+/** A catalog contract with its own description, `extra` arguments added or replaced. */
+export function catalogContract(source: string, description: string, extra: Record<string, JsonSchema> = {}): BackendToolContract {
   const contract = BACKEND_TOOLS.get(source);
-  if (!contract) throw new Error(`lib/workspace/tools.ts: '${source}' is not in lib/generated/backend-tools.json`);
+  if (!contract) throw new Error(`catalogContract: '${source}' is not in lib/generated/backend-tools.json`);
   return {
     ...contract,
     description,

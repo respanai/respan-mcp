@@ -6,13 +6,47 @@
 // are `const:` entries.
 
 import type { BackendRoute } from './backend-route.js';
-import { WORKSPACE_ROLE } from '../workspace/tools.js';
+import { WORKSPACE_ROLE, catalogContract } from '../workspace/tools.js';
 
 // Resolved by the log list and summary views before ClickHouse; the project
 // comes from the credential.
 const BREAKDOWN_UNSUPPORTED_FILTERS = ['behaviors', 'topics', 'fault_domain', 'messages_smart', 'organization_id', 'unique_organization_id'];
 // A JWT caller's model rows also carry the dashboard's price columns; `pricing` is the price.
 const MODEL_PRICE_COLUMNS = ['input_cost', 'output_cost', 'input_price_unit', 'output_price_unit', 'cache_hit_input_cost', 'cache_creation_input_cost', 'image_output_cost', 'image_input_cost', 'audio_input_cost', 'audio_output_cost', 'cost_tiers', 'service_tier_prices', 'time_cost_schedule'];
+
+// Destructive and credit-spending tools need user_confirmation typed by the
+// user (`confirm`): these descriptions say so up front, where the catalog's
+// text does not or names another value.
+const CONFIRM_REFUSAL = 'the server refuses a mismatch and changes nothing';
+const WORKFLOW_DELETE_DESCRIPTION = (kind: string, article: string, page: string) => `DESTRUCTIVE: delete ${article} ${kind} and ALL its versions for good. Any automations referencing it are invalidated. Ask the user to type the ${kind}'s exact name to confirm, and pass it as user_confirmation; the server reads the ${kind} first, and ${CONFIRM_REFUSAL}.
+
+This is the data on the ${page} page. To stop it firing but keep it, use ${kind}_undeploy.`;
+const WORKFLOW_UNDEPLOY_DESCRIPTION = (kind: string, article: string) => `DESTRUCTIVE: undeploy ${article} ${kind}: sets is_enabled false on EVERY version of the family, so it stops firing. Ask the user to type the ${kind}_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.
+
+The exact inverse of ${kind}_deploy: call it again to re-enable. It is the only way to stop ${article} ${kind} short of deleting it: ${kind}_update ignores is_enabled. Takes the FAMILY ${kind}_id (from ${kind}_list or ${kind}_get), not a version. Already-undeployed families succeed unchanged; 404 means no such family. Nothing is deleted: versions, tasks and run history all survive. RETURNS an empty success (204).`;
+const AB_TEST_STOP_DESCRIPTION = `DESTRUCTIVE: end an A/B test for good (stop reason \`stopped\`); it can't be restarted. Ask the user to type the ab_test_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.
+
+No new sessions are taken and a split test sends every user back to the primary. Sessions already replaying finish and may still bill. Its results stay readable with ab_test_summary.`;
+const CUSTOM_BEHAVIOR_DELETE_DESCRIPTION = `DESTRUCTIVE: delete a custom behavior for good. Ask the user to type the behavior_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.`;
+const DATASET_EVAL_RUN_DESCRIPTION = `COSTS CREDITS: score a dataset's existing outputs with behaviors and/or evaluators; no new outputs are generated. Every scored row is one scorer call per behavior or evaluator selected, and an LLM evaluator's calls are billed to the project like any LLM call. Tell the user how many rows (all of the dataset's, or unique_ids) and scorers that is, then ask them to type the dataset_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.
+
+Returns accepted tracker states; dataset_eval_run_history shows progress.`;
+const DATASET_LOG_BULK_DELETE_DESCRIPTION = `DESTRUCTIVE: remove the listed rows (unique_ids, up to 1,000) from a dataset. Ask the user to type the dataset_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.
+
+Rows outside the list and the dataset itself stay. The removal runs in the background: accepted is not finished.`;
+const DATASET_VERSION_CREATE_DESCRIPTION = `COSTS CREDITS: run a prompt or model config over a trace dataset's rows as its next version. Every replayed row (sample_size rows, else all of them) is a call of the workflow's model, billed to the project like any LLM call. Call dataset_version_estimate first and tell the user the estimate, then ask them to type the dataset_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.
+
+Replays the rows with no tools and doesn't call the customer's endpoint. Accepted is not finished: read dataset_version_list for the run state.`;
+const EVALUATOR_RUN_NOW_DESCRIPTION = `COSTS CREDITS: run an evaluator now, on a payload you supply. Its tasks run for real: evals score, notifications send, webhooks fire, and every LLM task is a model call billed to the project like any LLM call. Tell the user what it will run (evaluator_get shows its tasks), then ask them to type the evaluator_id, exactly as you will pass it, to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.
+
+evaluator_id is the FAMILY evaluator_id; append ':<version>' (an integer version number) to run that version. Without one the deployed version runs, falling back to the latest draft; a manual run does not need the evaluator deployed. RETURNS on sync completion {status: 'completed', results}. A run with async steps (wait or human tasks) returns {status: 'paused', workflow_run_id, paused_at_step}: keep that workflow_run_id, a paused run is resumed or cancelled from the UI.`;
+const INBOX_RULE_DELETE_DESCRIPTION = `DESTRUCTIVE: delete an Inbox rule. Ask the user to type the rule_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.
+
+What it already did to Inbox items stays, and their timelines still name it. To pause it instead, use inbox_rule_update with is_enabled false.`;
+const NOTIFICATION_METHOD_DELETE_DESCRIPTION = `DESTRUCTIVE: delete a notification method. Automations referencing it are invalidated. Ask the user to type the notification_method_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.`;
+const ROUTE_DELETE_DESCRIPTION = `DESTRUCTIVE: delete a project's route. Ask the user to type the route's exact name to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.`;
+const SCHEMA_DELETE_DESCRIPTION = `DESTRUCTIVE: permanently delete a saved Schema. Prompts that already loaded it keep their own copy. Ask the user to type the schema_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.`;
+const TAG_ASSIGNMENT_DELETE_DESCRIPTION = `Detach one tag from one feature object; the tag itself stays (tag_delete deletes it). Ask the user to type the tag_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}. A missing attachment returns 404.`;
 
 export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   // Without dataset_id, the dataset create makes the test's own sessions dataset.
@@ -23,7 +57,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   ab_test_get: { requests: [{ method: 'GET', path: '/api/datasets/{ab_test_id}/versions/{ab_test_id}/' }] },
   ab_test_list: { requests: [{ method: 'POST', path: '/api/datasets/list/', query: ['const:is_ab_test=true', 'page', 'page_size'], body: ['filters'] }] },
   // Ends the test for good; a split test's users all go back to the primary.
-  ab_test_stop: { requests: [{ method: 'PATCH', path: '/api/datasets/{ab_test_id}/run/', body: ['const:status=stopped'] }], destructive: true },
+  ab_test_stop: { requests: [{ method: 'PATCH', path: '/api/datasets/{ab_test_id}/run/', body: ['const:status=stopped'] }], destructive: true, confirm: 'ab_test_id', contract: catalogContract('ab_test_stop', AB_TEST_STOP_DESCRIPTION) },
   // status (pause, resume) or live_sampling (a later end, a higher budget): one per call.
   ab_test_update: { requests: [{ method: 'PATCH', path: '/api/datasets/{ab_test_id}/run/', body: ['status'], when: 'status' }, { method: 'PATCH', path: '/api/datasets/{ab_test_id}/', body: ['live_sampling'], when: 'live_sampling' }], oneWhen: true },
   annotation_item_get: { requests: [{ method: 'GET', path: '/api/annotation-items/{item_id}/' }] },
@@ -39,7 +73,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   api_key_usage_list: { requests: [{ method: 'POST', path: '/clickhouse/dashboard/breakdown/', query: ['const:breakdown_by=organization_key_id', 'start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'environment', 'credential_type', 'include_all_metrics', 'sort_by', 'limit', 'is_workspace_level', 'workspace'], body: ['filters'] }], unsupportedFilters: BREAKDOWN_UNSUPPORTED_FILTERS },
   automation_commit: { requests: [{ method: 'POST', path: '/api/workflows/{automation_id}/commits/', body: ['version_description'] }] },
   automation_create: { requests: [{ method: 'POST', path: '/api/workflows/', body: ['name', 'tasks', 'description', 'trigger_event_type', 'schedule_cron', 'is_starred', 'polarity', 'const:type=automations'] }] },
-  automation_delete: { requests: [{ method: 'DELETE', path: '/api/workflows/{automation_id}/' }], destructive: true },
+  automation_delete: { requests: [{ method: 'DELETE', path: '/api/workflows/{automation_id}/' }], destructive: true, confirm: 'record:name', contract: catalogContract('automation_delete', WORKFLOW_DELETE_DESCRIPTION('automation', 'an', 'Automations')) },
   automation_deploy: { requests: [{ method: 'POST', path: '/api/workflows/{automation_id}/deployments/', body: ['version'] }], destructive: true },
   automation_eval_run_history: { requests: [{ method: 'GET', path: '/clickhouse/workflows/{automation_id}/eval-runs', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'limit', 'offset', 'const:scope=automation'] }] },
   automation_eval_score_summary: { requests: [{ method: 'GET', path: '/clickhouse/workflows/{automation_id}/eval-scores', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'const:scope=automation'] }] },
@@ -50,7 +84,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   automation_run_timeseries: { requests: [{ method: 'GET', path: '/clickhouse/workflows/{automation_id}/runs/summary', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'time_tick', 'version_id'] }] },
   // Validates the draft and sends real preview deliveries; a committed-only family 404s.
   automation_test: { requests: [{ method: 'POST', path: '/api/workflows/{automation_id}/validations/' }] },
-  automation_undeploy: { requests: [{ method: 'DELETE', path: '/api/workflows/{automation_id}/deployments/' }], destructive: true },
+  automation_undeploy: { requests: [{ method: 'DELETE', path: '/api/workflows/{automation_id}/deployments/' }], destructive: true, confirm: 'automation_id', contract: catalogContract('automation_undeploy', WORKFLOW_UNDEPLOY_DESCRIPTION('automation', 'an')) },
   automation_update: { requests: [{ method: 'PATCH', path: '/api/workflows/{automation_id}/', body: ['name', 'tasks', 'description', 'trigger_event_type', 'schedule_cron', 'is_starred', 'polarity'] }] },
   automation_version_list: { requests: [{ method: 'GET', path: '/api/workflows/{automation_id}/versions/', query: ['page', 'page_size', 'sort_by'] }] },
   behavior_grouped: { requests: [{ method: 'POST', path: '/api/pulses/behaviors/grouped/', query: ['is_workspace_level', 'workspace'], body: ['start_time', 'end_time', 'environment', 'scope', 'behavior', 'group_by', 'limit'] }] },
@@ -78,7 +112,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
     { method: 'POST', path: '/api/pulses/behaviors/custom/analyze-definition/', body: ['description'] },
   ] },
   custom_behavior_create: { requests: [{ method: 'POST', path: '/api/pulses/behaviors/custom/', body: ['name', 'description', 'polarity', 'is_scoring_live_traffic'] }] },
-  custom_behavior_delete: { requests: [{ method: 'DELETE', path: '/api/pulses/behaviors/custom/{behavior_id}/' }], destructive: true },
+  custom_behavior_delete: { requests: [{ method: 'DELETE', path: '/api/pulses/behaviors/custom/{behavior_id}/' }], destructive: true, confirm: 'behavior_id', contract: catalogContract('custom_behavior_delete', CUSTOM_BEHAVIOR_DELETE_DESCRIPTION) },
   custom_behavior_get: { requests: [{ method: 'GET', path: '/api/pulses/behaviors/custom/{behavior_id}/' }] },
   custom_behavior_list: { requests: [{ method: 'GET', path: '/api/pulses/behaviors/custom/', query: ['page', 'page_size', 'tags'] }] },
   custom_behavior_suggest: { requests: [{ method: 'POST', path: '/api/pulses/behaviors/custom/suggestions/', body: ['agent_description', 'max_suggestions', 'existing_behaviors'] }] },
@@ -90,15 +124,15 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   custom_guardrail_update: { requests: [{ method: 'PATCH', path: '/api/guardrails/behaviors/custom/{guardrail_id}/', body: ['name', 'description'] }], destructive: true },
   dataset_behavior_try: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/behaviors/try/', body: ['definition', 'row_id'] }] },
   dataset_create: { requests: [{ method: 'POST', path: '/api/datasets/', body: ['name', 'granularity', 'description', 'source_dataset_id', 'start_time', 'end_time', 'sampling', 'is_empty', 'initial_log_filters'] }] },
-  dataset_delete: { requests: [{ method: 'DELETE', path: '/api/datasets/{dataset_id}/' }], destructive: true },
-  dataset_eval_run: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/evals/runs/', body: ['is_scoring_behaviors', 'behavior_keys', 'evaluator_workflow_ids', 'unique_ids', 'experiment_id'] }] },
+  dataset_delete: { requests: [{ method: 'DELETE', path: '/api/datasets/{dataset_id}/' }], destructive: true, confirm: 'record:name' },
+  dataset_eval_run: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/evals/runs/', body: ['is_scoring_behaviors', 'behavior_keys', 'evaluator_workflow_ids', 'unique_ids', 'experiment_id'] }], confirm: 'dataset_id', contract: catalogContract('dataset_eval_run', DATASET_EVAL_RUN_DESCRIPTION) },
   dataset_eval_run_history: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/evals/runs/' }] },
   dataset_get: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/' }] },
   dataset_list: { requests: [{ method: 'POST', path: '/api/datasets/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }] },
   dataset_log_bulk_create: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/logs/bulk/', body: ['logs'] }] },
-  dataset_log_bulk_delete: { requests: [{ method: 'DELETE', path: '/api/datasets/{dataset_id}/logs/import/', body: ['unique_ids'] }], destructive: true },
+  dataset_log_bulk_delete: { requests: [{ method: 'DELETE', path: '/api/datasets/{dataset_id}/logs/import/', body: ['unique_ids'] }], destructive: true, confirm: 'dataset_id', contract: catalogContract('dataset_log_bulk_delete', DATASET_LOG_BULK_DELETE_DESCRIPTION) },
   dataset_log_create: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/logs/', body: ['model', 'log_type', 'input', 'variables', 'output', 'expected_output', 'metadata', 'metrics'] }] },
-  dataset_log_delete: { requests: [{ method: 'DELETE', path: '/api/datasets/{dataset_id}/logs/{unique_id}/' }], destructive: true },
+  dataset_log_delete: { requests: [{ method: 'DELETE', path: '/api/datasets/{dataset_id}/logs/{unique_id}/' }], destructive: true, confirm: 'unique_id' },
   dataset_log_get: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/logs/{unique_id}/' }] },
   dataset_log_import: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/logs/import/', body: ['start_time', 'end_time', 'filters', 'sampling_percentage'] }] },
   dataset_log_list: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/logs/list/', query: ['page', 'page_size', 'sort_by', 'include_fields'], body: ['filters'] }], preview: 'preview_length' },
@@ -107,7 +141,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   dataset_log_update: { requests: [{ method: 'PATCH', path: '/api/datasets/{dataset_id}/logs/{unique_id}/', body: ['input', 'output', 'expected_output', 'metadata', 'metrics', 'variables'] }] },
   dataset_version_cancel: { requests: [{ method: 'PATCH', path: '/api/datasets/{dataset_id}/run/', body: ['const:status=stopped'] }], destructive: true },
   dataset_version_comparison_get: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/versions/comparison/', query: ['version_ids', 'baseline_version_id', 'row_filter', 'sort', 'page', 'page_size'] }], summaryOnly: 'is_summary_only' },
-  dataset_version_create: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/versions/', body: ['workflow', 'name', 'behavior_settings', 'sample_size'] }] },
+  dataset_version_create: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/versions/', body: ['workflow', 'name', 'behavior_settings', 'sample_size'] }], confirm: 'dataset_id', contract: catalogContract('dataset_version_create', DATASET_VERSION_CREATE_DESCRIPTION) },
   dataset_version_estimate: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/versions/estimate/', query: ['models', 'sample_size'] }] },
   dataset_version_get: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/versions/{version_id}/' }] },
   dataset_version_list: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/versions/', query: ['page', 'page_size'] }] },
@@ -121,7 +155,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   eval_result_summary: { requests: [{ method: 'POST', path: '/clickhouse/dashboard/eval-results/summary/', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'environment', 'source', 'scope', 'is_workspace_level', 'workspace'] }] },
   eval_result_timeseries: { requests: [{ method: 'POST', path: '/clickhouse/dashboard/eval-results/', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'time_tick', 'environment', 'source', 'scope', 'is_workspace_level', 'workspace'] }] },
   evaluator_commit: { requests: [{ method: 'POST', path: '/api/workflows/{evaluator_id}/commits/', body: ['version_description'] }] },
-  evaluator_delete: { requests: [{ method: 'DELETE', path: '/api/workflows/{evaluator_id}/' }], destructive: true },
+  evaluator_delete: { requests: [{ method: 'DELETE', path: '/api/workflows/{evaluator_id}/' }], destructive: true, confirm: 'record:name', contract: catalogContract('evaluator_delete', WORKFLOW_DELETE_DESCRIPTION('evaluator', 'an', 'Evaluators')) },
   evaluator_deploy: { requests: [{ method: 'POST', path: '/api/workflows/{evaluator_id}/deployments/', body: ['version'] }], destructive: true },
   evaluator_eval_run_history: { requests: [{ method: 'GET', path: '/clickhouse/workflows/{evaluator_id}/eval-runs', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'limit', 'offset'] }] },
   evaluator_eval_score_summary: { requests: [{ method: 'GET', path: '/clickhouse/workflows/{evaluator_id}/eval-scores', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset'] }] },
@@ -129,9 +163,10 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   evaluator_get: { requests: [{ method: 'GET', path: '/api/workflows/{evaluator_id}/' }] },
   evaluator_list: { requests: [{ method: 'POST', path: '/api/workflows/list/', query: ['page', 'page_size', 'sort_by', 'group_by', 'const:type=evaluators'], body: ['filters'] }] },
   evaluator_run_history: { requests: [{ method: 'GET', path: '/clickhouse/workflows/{evaluator_id}/runs/list', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'limit', 'offset'] }] },
-  evaluator_run_now: { requests: [{ method: 'POST', path: '/api/workflow-runs/', body: ['evaluator_id', 'payload', 'event_type'] }], renames: { evaluator_id: 'workflow_id' } },
+  // The catalog confirms by name, but the run's path has no record to read it from: the id is typed instead.
+  evaluator_run_now: { requests: [{ method: 'POST', path: '/api/workflow-runs/', body: ['evaluator_id', 'payload', 'event_type'] }], renames: { evaluator_id: 'workflow_id' }, confirm: 'evaluator_id', contract: catalogContract('evaluator_run_now', EVALUATOR_RUN_NOW_DESCRIPTION, { user_confirmation: { type: 'string', description: 'The evaluator_id the user typed to confirm spending credits.' } }) },
   evaluator_run_timeseries: { requests: [{ method: 'GET', path: '/clickhouse/workflows/{evaluator_id}/runs/summary', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'time_tick', 'version_id'] }] },
-  evaluator_undeploy: { requests: [{ method: 'DELETE', path: '/api/workflows/{evaluator_id}/deployments/' }], destructive: true },
+  evaluator_undeploy: { requests: [{ method: 'DELETE', path: '/api/workflows/{evaluator_id}/deployments/' }], destructive: true, confirm: 'evaluator_id', contract: catalogContract('evaluator_undeploy', WORKFLOW_UNDEPLOY_DESCRIPTION('evaluator', 'an')) },
   evaluator_version_list: { requests: [{ method: 'GET', path: '/api/workflows/{evaluator_id}/versions/', query: ['page', 'page_size', 'sort_by'] }] },
   experiment_get: { requests: [{ method: 'GET', path: '/api/v2/experiments/{experiment_id}/' }] },
   experiment_histogram: { requests: [{ method: 'GET', path: '/api/v2/experiments/{experiment_id}/histogram/', query: ['evaluator_id', 'bins'] }] },
@@ -151,7 +186,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   foundation_model_list: { requests: [{ method: 'POST', path: '/api/foundation-models/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }] },
   grader_commit: { requests: [{ method: 'POST', path: '/api/evaluators/{grader_id}/versions/', body: ['version_description'] }] },
   grader_create: { requests: [{ method: 'POST', path: '/api/evaluators/', body: ['name', 'score_value_type', 'type', 'description', 'evaluator_slug', 'starred', 'score_config', 'passing_conditions', 'code_config'] }] },
-  grader_delete: { requests: [{ method: 'DELETE', path: '/api/evaluators/{grader_id}/' }], destructive: true },
+  grader_delete: { requests: [{ method: 'DELETE', path: '/api/evaluators/{grader_id}/' }], destructive: true, confirm: 'record:name' },
   grader_get: { requests: [{ method: 'GET', path: '/api/evaluators/{grader_id}/' }] },
   grader_list: { requests: [{ method: 'POST', path: '/api/evaluators/list/', query: ['page', 'page_size', 'sort_by', 'group_by', 'is_including_public_evaluators'], body: ['filters'] }] },
   grader_run: { requests: [{ method: 'POST', path: '/api/evaluators/{grader_id}/run/', body: ['inputs', 'generation_method'] }] },
@@ -163,7 +198,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   inbox_item_note_create: { requests: [{ method: 'POST', path: '/api/triage/{item_id}/notes/', body: ['note'] }] },
   inbox_item_update: { requests: [{ method: 'PATCH', path: '/api/triage/{item_id}/', body: ['status', 'assignee_id'] }] },
   inbox_rule_create: { requests: [{ method: 'POST', path: '/api/triage/rules/', body: ['name', 'is_enabled', 'condition_policy', 'actions'] }] },
-  inbox_rule_delete: { requests: [{ method: 'DELETE', path: '/api/triage/rules/{rule_id}/' }], destructive: true },
+  inbox_rule_delete: { requests: [{ method: 'DELETE', path: '/api/triage/rules/{rule_id}/' }], destructive: true, confirm: 'rule_id', contract: catalogContract('inbox_rule_delete', INBOX_RULE_DELETE_DESCRIPTION) },
   inbox_rule_get: { requests: [{ method: 'GET', path: '/api/triage/rules/{rule_id}/' }] },
   inbox_rule_list: { requests: [{ method: 'GET', path: '/api/triage/rules/' }] },
   inbox_rule_reorder: { requests: [{ method: 'POST', path: '/api/triage/rules/reorder/', body: ['rule_ids'] }] },
@@ -198,18 +233,18 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   model_usage_list: { requests: [{ method: 'POST', path: '/clickhouse/dashboard/breakdown/', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'environment', 'credential_type', 'sort_by', 'limit', 'include_all_metrics', 'const:breakdown_by=model', 'is_workspace_level', 'workspace'], body: ['filters'] }], unsupportedFilters: BREAKDOWN_UNSUPPORTED_FILTERS },
   monitor_commit: { requests: [{ method: 'POST', path: '/api/workflows/{monitor_id}/commits/', body: ['version_description'] }] },
   monitor_create: { requests: [{ method: 'POST', path: '/api/workflows/', body: ['name', 'tasks', 'description', 'trigger_event_type', 'schedule_cron', 'is_starred', 'polarity', 'const:type=monitors'] }] },
-  monitor_delete: { requests: [{ method: 'DELETE', path: '/api/workflows/{monitor_id}/' }], destructive: true },
+  monitor_delete: { requests: [{ method: 'DELETE', path: '/api/workflows/{monitor_id}/' }], destructive: true, confirm: 'record:name', contract: catalogContract('monitor_delete', WORKFLOW_DELETE_DESCRIPTION('monitor', 'a', 'Monitors')) },
   monitor_deploy: { requests: [{ method: 'POST', path: '/api/workflows/{monitor_id}/deployments/', body: ['version'] }], destructive: true },
   monitor_get: { requests: [{ method: 'GET', path: '/api/workflows/{monitor_id}/', query: ['is_including_secrets', 'is_exporting'] }] },
   monitor_list: { requests: [{ method: 'POST', path: '/api/workflows/list/', query: ['page', 'page_size', 'sort_by', 'group_by', 'is_including_public_workflows', 'const:type=monitors'], body: ['filters'] }] },
   monitor_run_history: { requests: [{ method: 'GET', path: '/clickhouse/workflows/{monitor_id}/runs/list', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'limit', 'offset'] }] },
   monitor_run_timeseries: { requests: [{ method: 'GET', path: '/clickhouse/workflows/{monitor_id}/runs/summary', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'time_tick', 'version_id'] }] },
   monitor_test: { requests: [{ method: 'POST', path: '/api/workflows/{monitor_id}/validations/' }] },
-  monitor_undeploy: { requests: [{ method: 'DELETE', path: '/api/workflows/{monitor_id}/deployments/' }], destructive: true },
+  monitor_undeploy: { requests: [{ method: 'DELETE', path: '/api/workflows/{monitor_id}/deployments/' }], destructive: true, confirm: 'monitor_id', contract: catalogContract('monitor_undeploy', WORKFLOW_UNDEPLOY_DESCRIPTION('monitor', 'a')) },
   monitor_update: { requests: [{ method: 'PATCH', path: '/api/workflows/{monitor_id}/', body: ['name', 'tasks', 'description', 'trigger_event_type', 'schedule_cron', 'is_starred', 'polarity'] }], destructive: true },
   monitor_version_list: { requests: [{ method: 'GET', path: '/api/workflows/{monitor_id}/versions/', query: ['page', 'page_size', 'sort_by'] }] },
   notification_method_create: { requests: [{ method: 'POST', path: '/user/organization-notification-methods/', body: ['notification_type', 'notification_config'] }] },
-  notification_method_delete: { requests: [{ method: 'DELETE', path: '/user/organization-notification-methods/{notification_method_id}/' }], destructive: true },
+  notification_method_delete: { requests: [{ method: 'DELETE', path: '/user/organization-notification-methods/{notification_method_id}/' }], destructive: true, confirm: 'notification_method_id', contract: catalogContract('notification_method_delete', NOTIFICATION_METHOD_DELETE_DESCRIPTION) },
   notification_method_get: { requests: [{ method: 'GET', path: '/user/organization-notification-methods/{notification_method_id}/' }] },
   notification_method_list: { requests: [{ method: 'GET', path: '/user/organization-notification-methods/', query: ['page', 'page_size'] }] },
   notification_method_update: { requests: [{ method: 'PATCH', path: '/user/organization-notification-methods/{notification_method_id}/', body: ['notification_type', 'notification_config'] }] },
@@ -225,7 +260,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   prompt_backup_restore: { requests: [{ method: 'POST', path: '/api/prompts/backups/', body: ['prompt_id', 'date', 'organization_id'] }], destructive: true },
   prompt_commit: { requests: [{ method: 'POST', path: '/api/prompts/{prompt_id}/commits/', body: ['description'] }] },
   prompt_create: { requests: [{ method: 'POST', path: '/api/prompts/', body: ['name', 'description'] }] },
-  prompt_delete: { requests: [{ method: 'DELETE', path: '/api/prompts/{prompt_id}/' }], destructive: true },
+  prompt_delete: { requests: [{ method: 'DELETE', path: '/api/prompts/{prompt_id}/' }], destructive: true, confirm: 'record:name' },
   prompt_draft_create: { requests: [{ method: 'POST', path: '/api/prompts/{prompt_id}/versions/', body: ['messages', 'description', 'model', 'temperature', 'max_tokens', 'top_p', 'frequency_penalty', 'presence_penalty', 'stream', 'variables', 'fallback_models', 'load_balance_models', 'tools', 'tool_choice', 'response_format', 'reasoning_effort', 'seed', 'thinking', 'verbosity', 'json_schema', 'is_enforcing_response_format'] }] },
   prompt_get: { requests: [{ method: 'GET', path: '/api/prompts/{prompt_id}/' }] },
   prompt_trash_restore: { requests: [{ method: 'POST', path: '/api/prompts/backups/', body: ['prompt_id'] }], destructive: true },
@@ -243,34 +278,34 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   redteam_usage_get: { requests: [{ method: 'GET', path: '/redteam/usage/' }] },
   report_commit: { requests: [{ method: 'POST', path: '/api/workflows/{report_id}/commits/', body: ['version_description'] }] },
   report_create: { requests: [{ method: 'POST', path: '/api/workflows/', body: ['name', 'tasks', 'description', 'trigger_event_type', 'schedule_cron', 'is_starred', 'polarity', 'const:type=reports'] }] },
-  report_delete: { requests: [{ method: 'DELETE', path: '/api/workflows/{report_id}/' }], destructive: true },
+  report_delete: { requests: [{ method: 'DELETE', path: '/api/workflows/{report_id}/' }], destructive: true, confirm: 'record:name', contract: catalogContract('report_delete', WORKFLOW_DELETE_DESCRIPTION('report', 'a', 'Reports')) },
   report_deploy: { requests: [{ method: 'POST', path: '/api/workflows/{report_id}/deployments/', body: ['version'] }], destructive: true },
   report_get: { requests: [{ method: 'GET', path: '/api/workflows/{report_id}/', query: ['is_including_secrets', 'is_exporting'] }] },
   report_list: { requests: [{ method: 'POST', path: '/api/workflows/list/', query: ['page', 'page_size', 'sort_by', 'group_by', 'is_including_public_workflows', 'name', 'const:type=reports'], body: ['filters'] }] },
   report_run_history: { requests: [{ method: 'GET', path: '/clickhouse/workflows/{report_id}/runs/list', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'limit', 'offset'] }] },
   report_run_timeseries: { requests: [{ method: 'GET', path: '/clickhouse/workflows/{report_id}/runs/summary', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'time_tick', 'version_id'] }] },
   report_test: { requests: [{ method: 'POST', path: '/api/workflows/{report_id}/validations/' }] },
-  report_undeploy: { requests: [{ method: 'DELETE', path: '/api/workflows/{report_id}/deployments/' }], destructive: true },
+  report_undeploy: { requests: [{ method: 'DELETE', path: '/api/workflows/{report_id}/deployments/' }], destructive: true, confirm: 'report_id', contract: catalogContract('report_undeploy', WORKFLOW_UNDEPLOY_DESCRIPTION('report', 'a')) },
   report_update: { requests: [{ method: 'PATCH', path: '/api/workflows/{report_id}/', body: ['name', 'tasks', 'description', 'trigger_event_type', 'schedule_cron', 'is_starred', 'polarity'] }] },
   report_version_list: { requests: [{ method: 'GET', path: '/api/workflows/{report_id}/versions/', query: ['page', 'page_size', 'sort_by'] }] },
   route_create: { requests: [{ method: 'POST', path: '/api/routes/', body: ['name', 'mode', 'entries'] }] },
-  route_delete: { requests: [{ method: 'DELETE', path: '/api/routes/{name}/' }], destructive: true, slashed: ['name'] },
+  route_delete: { requests: [{ method: 'DELETE', path: '/api/routes/{name}/' }], destructive: true, slashed: ['name'], confirm: 'name', contract: catalogContract('route_delete', ROUTE_DELETE_DESCRIPTION) },
   route_list: { requests: [{ method: 'GET', path: '/api/routes/' }] },
   route_update: { requests: [{ method: 'PATCH', path: '/api/routes/{name}/', body: ['mode', 'entries'] }], destructive: true, slashed: ['name'] },
   saved_dashboard_create: { requests: [{ method: 'POST', path: '/api/dashboards/', body: ['name', 'description', 'visibility', 'saved_filter', 'widgets', 'default_time_range', 'default_time_tick'] }] },
-  saved_dashboard_delete: { requests: [{ method: 'DELETE', path: '/api/dashboards/{dashboard_id}/' }], destructive: true },
+  saved_dashboard_delete: { requests: [{ method: 'DELETE', path: '/api/dashboards/{dashboard_id}/' }], destructive: true, confirm: 'dashboard_id' },
   saved_dashboard_get: { requests: [{ method: 'GET', path: '/api/dashboards/{dashboard_id}/' }] },
   saved_dashboard_list: { requests: [{ method: 'GET', path: '/api/dashboards/', query: ['page', 'page_size', 'search'] }] },
   saved_dashboard_update: { requests: [{ method: 'PATCH', path: '/api/dashboards/{dashboard_id}/', body: ['name', 'description', 'visibility', 'saved_filter', 'widgets', 'default_time_range', 'default_time_tick'] }] },
   saved_view_create: { requests: [{ method: 'POST', path: '/api/saved-filters/', body: ['name', 'description', 'filters', 'view_type', 'start_time', 'end_time', 'time_range_preset', 'sort_by', 'environment', 'display_settings', 'starred', 'visibility'] }] },
-  saved_view_delete: { requests: [{ method: 'DELETE', path: '/api/saved-filter/{saved_view_id}/' }], destructive: true },
+  saved_view_delete: { requests: [{ method: 'DELETE', path: '/api/saved-filter/{saved_view_id}/' }], destructive: true, confirm: 'saved_view_id' },
   saved_view_get: { requests: [{ method: 'GET', path: '/api/saved-filter/{saved_view_id}/' }] },
   saved_view_list: { requests: [{ method: 'POST', path: '/api/saved-filters/list/', query: ['page', 'page_size', 'view_type'], body: ['list_filters'] }], renames: { list_filters: 'filters' } },
   saved_view_summary: { requests: [{ method: 'POST', path: '/api/saved-filters/summary/', query: ['view_type'], body: ['list_filters'] }], renames: { list_filters: 'filters' } },
   saved_view_update: { requests: [{ method: 'PATCH', path: '/api/saved-filter/{saved_view_id}/', body: ['name', 'description', 'filters', 'view_type', 'start_time', 'end_time', 'time_range_preset', 'sort_by', 'environment', 'display_settings', 'starred', 'visibility'] }] },
   schema_create: { requests: [{ method: 'POST', path: '/api/response-format-presets/', body: ['name', 'json_schema', 'is_enforcing_response_format'] }], renames: { json_schema: 'response_format_content' }, json: ['json_schema'] },
   schema_update: { requests: [{ method: 'PATCH', path: '/api/response-format-presets/{schema_id}/', body: ['name', 'json_schema', 'is_enforcing_response_format'] }], destructive: true, renames: { json_schema: 'response_format_content' }, json: ['json_schema'] },
-  schema_delete: { requests: [{ method: 'DELETE', path: '/api/response-format-presets/{schema_id}/' }], destructive: true },
+  schema_delete: { requests: [{ method: 'DELETE', path: '/api/response-format-presets/{schema_id}/' }], destructive: true, confirm: 'schema_id', contract: catalogContract('schema_delete', SCHEMA_DELETE_DESCRIPTION) },
   schema_get: { requests: [{ method: 'GET', path: '/api/response-format-presets/{schema_id}/' }] },
   schema_list: { requests: [{ method: 'GET', path: '/api/response-format-presets/', query: ['page', 'page_size', 'sort_by'] }] },
   score_create: { requests: [{ method: 'POST', path: '/api/scores/', body: ['span_id', 'evaluator_id', 'numerical_value', 'boolean_value', 'string_value', 'categorical_value', 'dataset_id'] }], renames: { span_id: 'log_id' } },
@@ -279,7 +314,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   storage_volume_summary: { requests: [{ method: 'POST', path: '/clickhouse/dashboard/storage-volume/summary/', query: ['environment', 'is_workspace_level', 'workspace'] }] },
   storage_volume_timeseries: { requests: [{ method: 'POST', path: '/clickhouse/dashboard/storage-volume/', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'environment', 'is_workspace_level', 'workspace'] }] },
   tag_assignment_create: { requests: [{ method: 'POST', path: '/api/tag-assignments/{feature_type}/tags/{tag_id}/objects/{object_id}/' }] },
-  tag_assignment_delete: { requests: [{ method: 'DELETE', path: '/api/tag-assignments/{feature_type}/tags/{tag_id}/objects/{object_id}/' }], destructive: true },
+  tag_assignment_delete: { requests: [{ method: 'DELETE', path: '/api/tag-assignments/{feature_type}/tags/{tag_id}/objects/{object_id}/' }], destructive: true, confirm: 'tag_id', contract: catalogContract('tag_assignment_delete', TAG_ASSIGNMENT_DELETE_DESCRIPTION) },
   tag_assignment_list: { requests: [{ method: 'GET', path: '/api/tag-assignments/{feature_type}/objects/{object_id}/list/', query: ['page', 'page_size'] }] },
   tag_create: { requests: [{ method: 'POST', path: '/api/tags/', body: ['name', 'color', 'description'] }] },
   tag_delete: { requests: [{ method: 'DELETE', path: '/api/tags/{tag_id}/' }], destructive: true, confirm: 'tag_id' },
