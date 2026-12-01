@@ -47,7 +47,7 @@ The answer's txt_record is the DNS TXT value the customer publishes on the domai
 
 RETURNS the claim: id, domain, status (pending), txt_record, expires_at.`;
 
-const WORKSPACE_DOMAIN_VERIFY_DESCRIPTION = `Look up a claimed domain's DNS TXT record now, after the customer published txt_record. A match verifies the domain and, for a workspace admin, binds it to the workspace; a miss answers with what was found and a message, and nothing changes.
+const WORKSPACE_DOMAIN_VERIFY_DESCRIPTION = `Look up a claimed domain's DNS TXT record now, after the customer published txt_record. A match verifies the domain and, for a workspace admin, binds it to the workspace; a miss is an error carrying the claim and a message, and nothing changes.
 
 RETURNS the claim with its new status and a message.`;
 
@@ -133,6 +133,8 @@ export const WORKSPACE_ROUTES: Readonly<Record<string, BackendRoute>> = {
   },
   workspace_domain_verify: {
     requests: [{ method: 'POST', path: `${VERIFICATIONS_PATH}{domain_id}/checks/`, body: [] }],
+    // A DNS miss is a 400 carrying the claim and a message; the arguments were right.
+    nextSteps: { 400: 'The TXT record was not found yet. Ask the user to publish txt_record on the domain (DNS can take a while), then call workspace_domain_verify again with the same domain_id.' },
     requires: WORKSPACE_ROLE.projectAdmin,
     contract: {
       name: 'workspace_domain_verify',

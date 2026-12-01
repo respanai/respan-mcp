@@ -123,10 +123,24 @@ describe('workspace tools', () => {
   });
 });
 
+describe('workspace_domain_verify', () => {
+  it('says to publish the record, not to fix the arguments, on a DNS miss', async () => {
+    const { client } = await fixture([{ status: 400, body: { id: 9, status: 'failed', message: 'TXT record not found.' } }]);
+    try {
+      const result = await client.callTool({ name: 'workspace_domain_verify', arguments: { domain_id: 9 } });
+      expect(result.isError).toBe(true);
+      expect(text(result)).toContain('TXT record not found.');
+      expect(text(result)).toContain('publish txt_record');
+      expect(text(result)).not.toContain('Fix the arguments');
+    } finally { await client.close(); }
+  });
+});
+
 describe('withRequirement', () => {
   it('puts the requirement after the first sentence', () => {
     expect(withRequirement('Do a thing. More detail.', 'a workspace admin')).toBe('Do a thing. Needs a workspace admin. More detail.');
-    expect(withRequirement('No period', 'x')).toBe('No period Needs x.');
+    expect(withRequirement('No period', 'x')).toBe('Needs x. No period');
+    expect(withRequirement('No period here\n\nLater. Para.', 'x')).toBe('Needs x. No period here\n\nLater. Para.');
     const long = `${'word '.repeat(60).trim()}. Rest.`;
     expect(withRequirement(long, 'a workspace admin')).toBe(`Needs a workspace admin. ${long}`);
   });

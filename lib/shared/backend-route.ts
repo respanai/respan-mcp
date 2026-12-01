@@ -63,10 +63,12 @@ export interface BackendRoute {
   /** Refuse when the record at the request path is the API key this connection uses. */
   isRefusingOwnKey?: boolean;
   /**
-   * Who may call the tool ("a workspace admin ..."): added to the end of the
-   * description's first paragraph, and to a 401 or 403 refusal.
+   * Who may call the tool ("a workspace admin ..."): added after the
+   * description's first sentence, and to a 401 or 403 refusal.
    */
   requires?: string;
+  /** A next step for an HTTP status, in place of the generic one rawFetch adds. */
+  nextSteps?: Readonly<Record<number, string>>;
 }
 
 const SUMMARY_ONLY_PAGE_SIZE = 1;
@@ -273,10 +275,21 @@ export function withRequirement(description: string, requires: string | undefine
   if (!requires) return description;
   const text = description.trim();
   const needs = `Needs ${requires}.`;
-  const end = text.search(/[.!?](\s|$)/);
-  const cut = end === -1 ? text.length : end + 1;
-  if (cut + needs.length + 1 > DESCRIPTION_MAX_CHARS) return `${needs} ${text}`;
-  return `${text.slice(0, cut)} ${needs}${text.slice(cut)}`;
+  const paragraphEnd = text.search(/\n\s*\n/);
+  const firstParagraph = paragraphEnd === -1 ? text : text.slice(0, paragraphEnd);
+  const end = firstParagraph.search(/[.!?](\s|$)/);
+  if (end === -1 || end + needs.length + 2 > DESCRIPTION_MAX_CHARS) return `${needs} ${text}`;
+  return `${text.slice(0, end + 1)} ${needs}${text.slice(end + 1)}`;
+}
+
+/** `error` with the route's own next step for its status, if it has one. */
+export function withRouteNextStep(error: unknown, nextSteps: BackendRoute['nextSteps']): unknown {
+  const status = (error as { status?: unknown } | null)?.status;
+  const step = typeof status === 'number' ? nextSteps?.[status] : undefined;
+  if (!step || !(error instanceof Error)) return error;
+  const index = error.message.indexOf(NEXT_STEP_PREFIX);
+  error.message = `${index === -1 ? error.message : error.message.slice(0, index)}${NEXT_STEP_PREFIX}${step}`;
+  return error;
 }
 
 /** A 401 or 403 refusal that also says who may call the tool, before its next step. */
@@ -285,7 +298,9 @@ export function withRefusalRequirement(error: unknown, requires: string | undefi
   const index = error.message.indexOf(NEXT_STEP_PREFIX);
   const head = index === -1 ? error.message : error.message.slice(0, index);
   const tail = index === -1 ? '' : error.message.slice(index);
-  return new Error(`${head}\nThis tool needs ${requires}.${tail}`);
+  // In place, so the error keeps its `status` and leading status text.
+  error.message = `${head}\nThis tool needs ${requires}.${tail}`;
+  return error;
 }
 
 /** The catalog contract narrowed to the arguments this route sends. */
@@ -330,7 +345,7 @@ export function registerRoutedTools(
       try {
         data = await send(args);
       } catch (caught) {
-        const error = withRefusalRequirement(caught, route.requires);
+        const error = withRefusalRequirement(withRouteNextStep(caught, route.nextSteps), route.requires);
         // A trace id is stored as it was sent, so the other form may be the one stored.
         const other = route.dashedId ? otherIdForm(args[route.dashedId]) : undefined;
         const isNotFound = error instanceof Error && error.message.startsWith(NOT_FOUND_PREFIX);
