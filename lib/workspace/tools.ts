@@ -29,7 +29,7 @@ const WORKSPACE_ARG = {
 
 const WORKSPACE_ROLE_LIST_DESCRIPTION = `List the roles a member can hold: the role picker on Workspace > Members. Use it before workspace_member_invite, workspace_member_update or workspace_project_access_grant to pick a valid role.
 
-RETURNS per role: role (the value the other tools take), label, description, scopes (workspace and/or project: where the role can be held), is_assignable (false for owner, which is transferred, never assigned) and area_access (each product area with none, read or write).`;
+RETURNS per role: role (the value the other tools take), label, description, scopes (workspace and/or project: where the role can be held), is_assignable (false for owner, which is transferred, never assigned) and area_access (each product area with manage, view, per_project or no_access).`;
 
 const WORKSPACE_MEMBER_UPDATE_DESCRIPTION = `Change one member's workspace role. Take workspace_member_id from workspace_member_list and the role from workspace_role_list (a role whose scopes include workspace). Project roles are changed with workspace_project_access_update instead.
 
