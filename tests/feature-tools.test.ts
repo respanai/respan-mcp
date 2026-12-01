@@ -196,8 +196,8 @@ describe('ab_test tools', () => {
   it('ab_test_update takes exactly one change per call', async () => {
     const { client, fetch } = await fixture();
     try {
-      const both = await client.callTool({ name: 'ab_test_update', arguments: { ab_test_id: 'ab1', status: 'paused', live_sampling: { budget_usd: 5 } } });
-      const neither = await client.callTool({ name: 'ab_test_update', arguments: { ab_test_id: 'ab1' } });
+      const both = await client.callTool({ name: 'ab_test_update', arguments: { ab_test_id: 'ab1', status: 'paused', live_sampling: { budget_usd: 5 }, user_confirmation: 'ab1' } });
+      const neither = await client.callTool({ name: 'ab_test_update', arguments: { ab_test_id: 'ab1', user_confirmation: 'ab1' } });
       expect(both.isError).toBe(true);
       expect(text(both)).toContain('only one of: status, live_sampling');
       expect(neither.isError).toBe(true);
@@ -245,6 +245,9 @@ describe('typed confirmation on destructive and credit-spending tools', () => {
     ['cache_bulk_delete', { all: true }, 'clear_all', { method: 'DELETE', path: '/api/caches/bulk/' }],
     ['cache_bulk_delete', { cache_keys: ['k1', 'k2'] }, 'delete_selected', { method: 'DELETE', path: '/api/caches/bulk/' }],
     ['behavior_scoring_update', { project_id: 'p1', is_enabled: false }, 'p1', { method: 'PATCH', path: '/user/organization/p1/' }],
+    ['ab_test_update', { ab_test_id: 'ab1', status: 'running' }, 'ab1', { method: 'PATCH', path: '/api/datasets/ab1/run/' }],
+    ['ab_test_update', { ab_test_id: 'ab1', live_sampling: { budget_usd: 20, expires_at: '2027-01-31T00:00:00Z' } }, 'ab1', { method: 'PATCH', path: '/api/datasets/ab1/' }],
+    ['cache_bulk_delete', { ids: [3, 4], all: false }, 'delete_selected', { method: 'DELETE', path: '/api/caches/bulk/' }],
   ];
   // [tool, arguments without user_confirmation, the record path read first]
   const BY_NAME: ReadonlyArray<readonly [string, Record<string, unknown>, string]> = [
@@ -256,7 +259,7 @@ describe('typed confirmation on destructive and credit-spending tools', () => {
     ['grader_delete', { grader_id: 'g1' }, '/api/evaluators/g1/'],
     ['prompt_delete', { prompt_id: 'p1' }, '/api/prompts/p1/'],
   ];
-  const SPENDING = new Set(['dataset_eval_run', 'dataset_version_create', 'evaluator_run_now', 'ab_test_create']);
+  const SPENDING = new Set(['dataset_eval_run', 'dataset_version_create', 'evaluator_run_now', 'ab_test_create', 'ab_test_update']);
 
   it('mark every confirmed tool destructive, credit-spending runs included, so auto-approving clients still ask', async () => {
     const { client } = await fixture();
@@ -348,10 +351,19 @@ describe('typed confirmation on destructive and credit-spending tools', () => {
       const broadened = await client.callTool({ name: 'cache_bulk_delete', arguments: { all: true, user_confirmation: 'delete_selected' } });
       expect(broadened.isError).toBe(true);
       expect(text(broadened)).toContain("typing 'clear_all'");
+      const selectedAsAll = await client.callTool({ name: 'cache_bulk_delete', arguments: { ids: [3], all: false, user_confirmation: 'clear_all' } });
+      expect(selectedAsAll.isError).toBe(true);
+      expect(text(selectedAsAll)).toContain("typing 'delete_selected'");
       for (const name of ['cache_delete', 'cache_bulk_delete']) {
         const none = await client.callTool({ name: 'tool_run', arguments: { name, arguments: { user_confirmation: 'clear_all' } } });
         expect(none.isError, name).toBe(true);
         expect(text(none), name).toContain('Provide one of:');
+      }
+      // Both selectors, as the backend executor refuses: neither path is guessed.
+      for (const user_confirmation of ['7', 'k1']) {
+        const both = await client.callTool({ name: 'cache_delete', arguments: { cache_id: 7, cache_key: 'k1', user_confirmation } });
+        expect(both.isError, user_confirmation).toBe(true);
+        expect(text(both), user_confirmation).toContain('Provide only one of: cache_id, cache_key');
       }
       expect(fetch).not.toHaveBeenCalled();
     } finally { await client.close(); }

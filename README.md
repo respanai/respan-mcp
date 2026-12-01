@@ -180,7 +180,8 @@ reports, datasets, graders, prompts, read from the record first). A route's
 an optional argument (`workspace_update`'s retention). Alternatives confirm
 whichever the call passes: `cache_delete` its cache_id or cache_key,
 `ab_test_create` (which spends up to its budget_usd) its dataset_id or else its
-name, and `cache_bulk_delete` the backend's phrase, `clear_all` for all=true or
+name, `ab_test_update` (resume, budget or expiry) its ab_test_id on every call,
+and `cache_bulk_delete` the backend's phrase, `clear_all` for all=true or
 `delete_selected`. `behavior_scoring_update`, the Behaviors page's project
 switch, takes the project id.
 

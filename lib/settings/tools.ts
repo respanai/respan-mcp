@@ -55,7 +55,7 @@ const WEBHOOK_CONFIG_DELETE_DESCRIPTION = `DESTRUCTIVE: permanently delete a web
 
 Ask the user to type the webhook id to confirm, and pass it as user_confirmation; the server refuses a mismatch.`;
 
-const BEHAVIOR_SCORING_UPDATE_DESCRIPTION = `Turn behavior scoring on or off for a whole project: the Enable behaviors switch on the Behaviors page. While it is on, live spans are scored against every custom behavior that has is_scoring_live_traffic; while it is off, spans that arrive are not scored, and nothing scored before is deleted. Each behavior's own live scoring is custom_behavior_update's is_scoring_live_traffic.
+const BEHAVIOR_SCORING_UPDATE_DESCRIPTION = `Turn the project's whole span-behavior scoring pipeline on or off: the Enable behaviors switch on the Behaviors page. It gates every step that scores live spans (dispatch, the classifier, trace scoring), not one behavior. Turning it on adds scoring load: every live span is scored against each custom behavior that has is_scoring_live_traffic. While it is off, spans that arrive are not scored; behavior results, reads and analytics stay, and nothing scored before is deleted. One behavior's own live scoring is custom_behavior_update's is_scoring_live_traffic.
 
 Ask the user to type the project_id to confirm, and pass it as user_confirmation; the server refuses a mismatch and changes nothing.
 
