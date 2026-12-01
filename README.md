@@ -113,9 +113,13 @@ Share this config with your team:
 ## Tools
 
 The server serves the in-product agent's customer tools under the backend's
-names and contracts (`<resource>_<action>`: `log_list`, `metric_summary`,
-`model_usage_list`, `dataset_log_create`), plus a few session tools of its own:
-`project_list`, `project_switch` and `log_filter_schema_get`. Workspaces (the tier above projects) are read with
+names and contracts (`<resource>_<action>`: `metric_summary`,
+`model_usage_list`, `dataset_log_create`), plus a few tools of its own:
+`project_list`, `project_switch`, `span_filter_schema_get`, and `query_run` with
+`query_schema_get` (the SQL editor's read-only query). A few backend tools are shown under
+the product's words (`PUBLIC_TOOL_NAMES`): threads are sessions (`session_list`,
+`session_get`, `session_summary`) and logs are spans (`span_list`, `span_get`,
+`span_summary`, `span_count`, `span_score_list`); the old names still work. Workspaces (the tier above projects) are read with
 `workspace_list`, `workspace_get`, `workspace_project_list` and
 `workspace_member_list` (OAuth sessions). A project was once called an organization; old tool
 names (`metrics_summary`, `org_switch`, `workspace_switch`, ...) stay callable
@@ -186,7 +190,8 @@ respan-mcp/
 │   │   ├── tool-aliases.ts   # old tool names -> current names
 │   │   ├── tool-policy.ts    # read-only / destructive annotations, read-only removal
 │   │   └── tool-result.ts    # size budgets, internal-field stripping
-│   ├── production/filter-schema.ts # log_filter_schema_get
+│   ├── production/filter-schema.ts # span_filter_schema_get
+│   ├── production/query.ts   # query_run, query_schema_get
 │   ├── account/projects.ts   # project_list, project_switch (workspace_* tools are routed)
 │   └── oauth/                # OAuth 2.1 broker
 ├── vercel.json               # Vercel config (rewrites, function timeout)

@@ -7,7 +7,7 @@ import { registerDocTools } from '../lib/docs/tools.js';
 import { applyToolPolicy } from '../lib/shared/tool-policy.js';
 import { ARGUMENT_ALIASES, TOOL_ALIASES, resolveToolName, rewriteArguments, rewriteToolCallNames } from '../lib/shared/tool-aliases.js';
 import { BACKEND_TOOLS } from '../lib/shared/backend-tool.js';
-import { buildRequest } from '../lib/shared/backend-route.js';
+import { PUBLIC_TOOL_NAMES, buildRequest, otherIdForm } from '../lib/shared/backend-route.js';
 import { BACKEND_ROUTES } from '../lib/shared/backend-routes.js';
 
 // These tests cover the whole tool surface, not only the tools listed by default.
@@ -89,7 +89,7 @@ describe('tool aliases', () => {
       { method: 'tools/list', params: { name: 'list_logs' } },
     ];
     expect(rewriteToolCallNames(batch)).toEqual(['get_log_detail']);
-    expect(batch.map((m) => m.params.name)).toEqual(['log_get', 'trace_get', 'list_logs']);
+    expect(batch.map((m) => m.params.name)).toEqual(['span_get', 'trace_get', 'list_logs']);
 
     expect(rewriteToolCallNames(undefined)).toEqual([]);
     expect(resolveToolName('not_a_tool')).toBe('not_a_tool');
@@ -98,7 +98,7 @@ describe('tool aliases', () => {
   it('moves deprecated id arguments to their public names; the public name wins', () => {
     const call = { method: 'tools/call', params: { name: 'get_log_detail', arguments: { unique_id: 'abc' } } };
     rewriteToolCallNames(call);
-    expect(call.params).toEqual({ name: 'log_get', arguments: { span_id: 'abc' } });
+    expect(call.params).toEqual({ name: 'span_get', arguments: { span_id: 'abc' } });
 
     const both: Record<string, unknown> = { log_id: 'old', span_id: 'new', evaluator_id: 'e' };
     expect(rewriteArguments('score_create', both)).toEqual(['log_id']);
@@ -108,9 +108,27 @@ describe('tool aliases', () => {
     // session_identifier is the session name; the old ones still reach it.
     for (const old of ['session_id', 'thread_identifier', 'thread_id']) {
       const args: Record<string, unknown> = { [old]: 's1' };
-      expect(rewriteArguments('thread_get', args)).toEqual([old]);
+      expect(rewriteArguments('session_get', args)).toEqual([old]);
       expect(args).toEqual({ session_identifier: 's1' });
     }
+  });
+
+  it('serves thread_* as session_* and log_* as span_*, under the backend routes', () => {
+    expect(resolveToolName('thread_list')).toBe('session_list');
+    expect(resolveToolName('log_get')).toBe('span_get');
+    expect(resolveToolName('list_logs')).toBe('span_list');
+    expect(resolveToolName('log_filter_schema_get')).toBe('span_filter_schema_get');
+    const args: Record<string, unknown> = { thread_identifier: 's1' };
+    const call = { method: 'tools/call', params: { name: 'thread_get', arguments: args } };
+    expect(rewriteToolCallNames(call)).toEqual(['thread_get']);
+    expect(call.params).toEqual({ name: 'session_get', arguments: { session_identifier: 's1' } });
+  });
+
+  it('writes a trace id in its other form', () => {
+    expect(otherIdForm('fe77889a755a96c85410be6d6b8ef526')).toBe('fe77889a-755a-96c8-5410-be6d6b8ef526');
+    expect(otherIdForm('FE77889A-755A-96C8-5410-BE6D6B8EF526')).toBe('FE77889A755A96C85410BE6D6B8EF526');
+    expect(otherIdForm('gwreq_1')).toBeUndefined();
+    expect(otherIdForm(undefined)).toBeUndefined();
   });
 
   it('sends score_create\'s span_id as log_id', () => {
@@ -122,7 +140,7 @@ describe('tool aliases', () => {
 
   it('sends log_summary\'s old polarity-counts argument under its is_including_ name', () => {
     const args: Record<string, unknown> = { start_time: 's', end_time: 'e', behavior_polarity_counts: true };
-    expect(rewriteArguments('log_summary', args)).toEqual(['behavior_polarity_counts']);
+    expect(rewriteArguments('span_summary', args)).toEqual(['behavior_polarity_counts']);
     expect(args).toEqual({ start_time: 's', end_time: 'e', is_including_behavior_polarity_counts: true });
     const { body } = buildRequest(BACKEND_ROUTES.log_summary, args);
     expect(body).toMatchObject({ is_including_behavior_polarity_counts: true });
@@ -131,7 +149,8 @@ describe('tool aliases', () => {
 
   it('points every deprecated argument at a public name the tool takes', () => {
     for (const [tool, aliases] of Object.entries(ARGUMENT_ALIASES)) {
-      const properties = BACKEND_TOOLS.get(tool)?.inputSchema.properties ?? {};
+      const backendName = Object.keys(PUBLIC_TOOL_NAMES).find((name) => PUBLIC_TOOL_NAMES[name] === tool) ?? tool;
+      const properties = BACKEND_TOOLS.get(backendName)?.inputSchema.properties ?? {};
       for (const [old, current] of Object.entries(aliases)) {
         expect(current in properties, `${tool}: ${current} is not an argument`).toBe(true);
         expect(old in properties, `${tool}: ${old} is still an argument`).toBe(false);

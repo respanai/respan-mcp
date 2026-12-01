@@ -303,7 +303,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   thread_get: { requests: [{ method: 'GET', path: '/clickhouse/threads/{session_identifier}/', query: ['is_workspace_level', 'workspace', 'timestamp', 'environment'] }] },
   thread_list: { requests: [{ method: 'POST', path: '/clickhouse/threads/list/', query: ['page', 'page_size', 'sort_by', 'start_time', 'end_time', 'environment', 'is_workspace_level', 'workspace'], body: ['filters'] }] },
   thread_summary: { requests: [{ method: 'POST', path: '/clickhouse/threads/summary/', query: ['start_time', 'end_time', 'environment', 'is_workspace_level', 'workspace'], body: ['filters'] }] },
-  trace_get: { requests: [{ method: 'GET', path: '/api/traces/{trace_id}/', query: ['is_workspace_level', 'workspace'] }] },
+  trace_get: { requests: [{ method: 'GET', path: '/api/traces/{trace_id}/', query: ['is_workspace_level', 'workspace'] }], dashedId: 'trace_id' },
   trace_list: { requests: [{ method: 'POST', path: '/api/traces/list/', query: ['page', 'page_size', 'sort_by', 'start_time', 'end_time', 'environment', 'is_workspace_level', 'workspace'], body: ['filters'] }] },
   trace_summary: { requests: [{ method: 'POST', path: '/clickhouse/traces/summary/', query: ['start_time', 'end_time', 'environment', 'is_workspace_level', 'workspace'], body: ['filters', 'topic_counts'] }] },
   webhook_config_create: { requests: [{ method: 'POST', path: '/api/webhooks/', body: ['name', 'url', 'event_type', 'organization_key', 'active'] }] },
