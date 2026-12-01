@@ -378,3 +378,44 @@ describe('simulation tools', () => {
     } finally { await client.close(); }
   });
 });
+
+describe('dashboard metric tools', () => {
+  const searchNames = async (client: Client, keywords: string) => {
+    const result = await client.callTool({ name: 'tool_search', arguments: { keywords } });
+    return (JSON.parse(text(result)).tools as Array<{ name: string }>).map((tool) => tool.name);
+  };
+
+  it('are found by the words people use for Dashboard numbers', async () => {
+    const { client } = await fixture();
+    try {
+      expect((await searchNames(client, 'requests per day'))[0]).toBe('metric_timeseries');
+      expect((await searchNames(client, 'p95 latency')).slice(0, 2)).toEqual(['metric_quantile_summary', 'metric_quantile_timeseries']);
+      expect((await searchNames(client, 'median latency'))[0]).toBe('metric_quantile_summary');
+      expect((await searchNames(client, 'latency by model'))[0]).toBe('metric_chart_get');
+      expect((await searchNames(client, 'error rate over time')).slice(0, 3)).toContain('metric_chart_get');
+      // Words that already found their tool still do.
+      expect((await searchNames(client, 'cost by model'))[0]).toBe('model_usage_list');
+      expect((await searchNames(client, 'cost per customer')).slice(0, 2)).toContain('end_user_usage_list');
+      expect((await searchNames(client, 'log list'))[0]).toBe('span_list');
+      expect((await searchNames(client, 'request detail')).slice(0, 4)).toContain('span_get');
+    } finally { await client.close(); }
+  });
+
+  it('describe metric_chart_get by what this server returns, not a drawn chart', async () => {
+    const { client } = await fixture();
+    try {
+      const result = await client.callTool({ name: 'tool_search', arguments: { keywords: 'select:metric_chart_get' } });
+      const [tool] = JSON.parse(text(result)).tools as Array<{ description: string }>;
+      expect(tool.description).toContain('"date_group"');
+      expect(tool.description).not.toMatch(/chart payload|do NOT retype|downsampled/);
+    } finally { await client.close(); }
+  });
+
+  it('answer the old dashboard tool names', async () => {
+    const { client, call } = await fixture([{ body: { summary: {} } }]);
+    try {
+      await client.callTool({ name: 'tool_run', arguments: { name: 'dashboard_quantiles_summary', arguments: { ...window, metrics_to_aggregate: ['latency_quantiles'] } } });
+      expect(call()).toMatchObject({ method: 'POST', path: '/clickhouse/dashboard/quantiles/summary/', body: { metrics_to_aggregate: ['latency_quantiles'] } });
+    } finally { await client.close(); }
+  });
+});

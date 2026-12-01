@@ -101,6 +101,36 @@ DANGLING_PATTERNS = (re.compile(r"\btool_search\b"),)
 # Prices are `pricing` out; no description names a price column.
 PRICE_COLUMN_EXAMPLES = re.compile(r", 'input_cost'(?=\))")
 
+# The in-product agent's executor turns these tools' responses into a chart
+# the chat draws; this server returns the endpoint's response as it is. Each
+# sentence about the drawn chart is replaced by one about that response, and
+# the export fails when a sentence is no longer found, so a reworded backend
+# description is never exported half-rewritten.
+CHAT_CHART_REWRITES = {
+    "metric_chart_get": (
+        (
+            re.compile(r"Get one metric over time as a chart\."),
+            "Get one metric over time, one series per model, API key, user or deployment.",
+        ),
+        (
+            re.compile(r"Response data is a chart payload .*? renders as a real chart\."),
+            'Response is {"<metric>": [{"date_group": <bucket start, ISO>, "<series>": <value|null>, ...}]}: '
+            "one row per time bucket, one key per series.",
+        ),
+        (re.compile(r"The numbers are already shown to the user: [^.]*\."), ""),
+        (re.compile(r"A null y is a bucket"), "A null is a bucket"),
+        (re.compile(r"Long windows are downsampled and only the largest series are kept\."), ""),
+    ),
+}
+
+
+def rewrite_chat_chart(name, text):
+    for pattern, replacement in CHAT_CHART_REWRITES.get(name, ()):
+        if not pattern.search(text):
+            raise SystemExit(f"refusing to export, {name}: chart sentence not found: {pattern.pattern}")
+        text = pattern.sub(replacement, text)
+    return text
+
 
 def scrub(text):
     if not text:
@@ -141,7 +171,7 @@ for tool in sorted(tools, key=lambda t: t["function"]["name"]):
     exported.append(
         {
             "name": function["name"],
-            "description": scrub(function["description"]),
+            "description": scrub(rewrite_chat_chart(function["name"], function["description"])),
             "inputSchema": scrub_schema(schema),
             "readOnly": function["name"] in AGENT_READ_ONLY_TOOLS,
         }

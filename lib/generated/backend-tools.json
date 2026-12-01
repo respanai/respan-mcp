@@ -29,7 +29,7 @@
        "properties": {
         "behavior_key": {
          "type": "string",
-         "description": "A built-in behavior name or a custom behavior's id."
+         "description": "A custom behavior's id."
         },
         "weight": {
          "type": "number",
@@ -2696,7 +2696,7 @@
        "properties": {
         "behavior_key": {
          "type": "string",
-         "description": "A built-in behavior name or a custom behavior's id."
+         "description": "A custom behavior's id."
         },
         "weight": {
          "type": "number",
@@ -2827,7 +2827,7 @@
        "properties": {
         "behavior_key": {
          "type": "string",
-         "description": "A built-in behavior name or a custom behavior's id."
+         "description": "A custom behavior's id."
         },
         "weight": {
          "type": "number",
@@ -5667,7 +5667,14 @@
      "compose": {
       "type": "array",
       "items": {
-       "type": "string"
+       "type": "string",
+       "enum": [
+        "organization_id",
+        "api_key_id",
+        "user_id",
+        "customer_identifier",
+        "model"
+       ]
       }
      },
      "metric": {
@@ -5675,18 +5682,14 @@
       "enum": [
        "cost",
        "request_count",
-       "token_count",
-       "score_count",
-       "output_token_count"
+       "token_count"
       ],
       "description": "Existing metric: cost, request_count, token_count."
      },
      "algorithm": {
       "type": "string",
       "enum": [
-       "balance_fixed_window",
-       "token_bucket",
-       "credit_pool"
+       "balance_fixed_window"
       ]
      },
      "period": {
@@ -6086,7 +6089,7 @@
      },
      "filters": {
       "type": "object",
-      "description": "Generic filters object over request-log columns. Format: {\"field\": {\"operator\": \"<op>\", \"value\": <val>}}. Operators: '' (exact), 'in', 'not', 'icontains', 'startswith', 'gt', 'gte', 'lt', 'lte', 'empty', 'not_empty'. Supported fields (closed set): behaviors, cache_bit, cache_key, completion_tokens, cost, custom_identifier, customer_email, customer_identifier, deployment_name, environment, error_class, error_code, error_fingerprint, error_message, evaluation_identifier, fault_domain, full_text, group_identifier, has_tool_calls, is_root_span, latency, log_method, log_type, messages_smart, metadata, model, note, organization_key_id, positive_feedback, prompt_cache_creation_tokens, prompt_cache_hit_tokens, prompt_id, prompt_name, prompt_tokens, prompt_version_number, provider_id, routing_time, scores, session_identifier, span_name, span_parent_id, span_unique_id, span_workflow_name, start_time, status, status_code, stream, time_to_first_token, timestamp, tokens_per_second, tool_call_names, topics, total_request_tokens, trace_unique_id, unique_id, unique_organization_id, used_custom_credential. Custom metadata and per-evaluator scores use the 'metadata__' and 'scores__' prefixes with any key. Any other key is rejected by the server with a 400. There is no dataset dimension here, use dataset_log_summary or dataset_log_list for dataset-scoped questions."
+      "description": "Generic filters object over request-log columns. Format: {\"field\": {\"operator\": \"<op>\", \"value\": <val>}}. Operators: '' (exact), 'in', 'not', 'icontains', 'startswith', 'gt', 'gte', 'lt', 'lte', 'empty', 'not_empty'. Supported fields (closed set): behaviors, cache_bit, cache_key, completion_tokens, cost, custom_identifier, customer_email, customer_identifier, deployment_name, environment, error_class, error_code, error_fingerprint, error_message, fault_domain, full_text, group_identifier, has_tool_calls, is_root_span, latency, log_method, log_type, messages_smart, metadata, model, note, organization_key_id, positive_feedback, prompt_cache_creation_tokens, prompt_cache_hit_tokens, prompt_id, prompt_name, prompt_tokens, prompt_version_number, provider_id, routing_time, scores, session_identifier, span_name, span_parent_id, span_unique_id, span_workflow_name, start_time, status, status_code, stream, time_to_first_token, timestamp, tokens_per_second, tool_call_names, total_request_tokens, trace_unique_id, unique_id, unique_organization_id, used_custom_credential. Custom metadata and per-evaluator scores use the 'metadata__' and 'scores__' prefixes with any key. Any other key is rejected by the server with a 400. There is no dataset dimension here, use dataset_log_summary or dataset_log_list for dataset-scoped questions."
      },
      "page": {
       "type": "integer",
@@ -6199,7 +6202,7 @@
      },
      "filters": {
       "type": "object",
-      "description": "Generic filters object over request-log columns. Format: {\"field\": {\"operator\": \"<op>\", \"value\": <val>}}. Operators: '' (exact), 'in', 'not', 'icontains', 'startswith', 'gt', 'gte', 'lt', 'lte', 'empty', 'not_empty'. Supported fields (closed set): behaviors, cache_bit, cache_key, completion_tokens, cost, custom_identifier, customer_email, customer_identifier, deployment_name, environment, error_class, error_code, error_fingerprint, error_message, evaluation_identifier, fault_domain, full_text, group_identifier, has_tool_calls, is_root_span, latency, log_method, log_type, messages_smart, metadata, model, note, organization_key_id, positive_feedback, prompt_cache_creation_tokens, prompt_cache_hit_tokens, prompt_id, prompt_name, prompt_tokens, prompt_version_number, provider_id, routing_time, scores, session_identifier, span_name, span_parent_id, span_unique_id, span_workflow_name, start_time, status, status_code, stream, time_to_first_token, timestamp, tokens_per_second, tool_call_names, topics, total_request_tokens, trace_unique_id, unique_id, unique_organization_id, used_custom_credential. Custom metadata and per-evaluator scores use the 'metadata__' and 'scores__' prefixes with any key. Any other key is rejected by the server with a 400. There is no dataset dimension here, use dataset_log_summary or dataset_log_list for dataset-scoped questions."
+      "description": "Generic filters object over request-log columns. Format: {\"field\": {\"operator\": \"<op>\", \"value\": <val>}}. Operators: '' (exact), 'in', 'not', 'icontains', 'startswith', 'gt', 'gte', 'lt', 'lte', 'empty', 'not_empty'. Supported fields (closed set): behaviors, cache_bit, cache_key, completion_tokens, cost, custom_identifier, customer_email, customer_identifier, deployment_name, environment, error_class, error_code, error_fingerprint, error_message, fault_domain, full_text, group_identifier, has_tool_calls, is_root_span, latency, log_method, log_type, messages_smart, metadata, model, note, organization_key_id, positive_feedback, prompt_cache_creation_tokens, prompt_cache_hit_tokens, prompt_id, prompt_name, prompt_tokens, prompt_version_number, provider_id, routing_time, scores, session_identifier, span_name, span_parent_id, span_unique_id, span_workflow_name, start_time, status, status_code, stream, time_to_first_token, timestamp, tokens_per_second, tool_call_names, total_request_tokens, trace_unique_id, unique_id, unique_organization_id, used_custom_credential. Custom metadata and per-evaluator scores use the 'metadata__' and 'scores__' prefixes with any key. Any other key is rejected by the server with a 400. There is no dataset dimension here, use dataset_log_summary or dataset_log_list for dataset-scoped questions."
      },
      "behavior_columns": {
       "type": "array",
@@ -6207,10 +6210,6 @@
        "type": "string"
       },
       "description": "Behavior column ids to attach (list of strings, from behavior_list). The list adds a per-row 'behavior_values' map; the summary adds 'behavior_summary'."
-     },
-     "topic_counts": {
-      "type": "boolean",
-      "description": "Add per-topic span counts to the summary."
      },
      "behavior_granularity": {
       "type": "string",
@@ -6264,7 +6263,7 @@
   },
   {
    "name": "metric_chart_get",
-   "description": "Get one metric over time as a chart. Response data is a chart payload — {\"type\": \"chart\", \"series\": [{\"name\": <series>, \"points\": [{\"x\": <ISO timestamp>, \"y\": <value|null>}]}]} — that the chat renders as a real chart. The numbers are already shown to the user: describe the trend, call out the peaks and gaps, and do NOT retype the values into your message. A null y is a bucket with no data, not a zero. Use metric to pick the series value: number_of_requests (default), total_cost (USD), average_cost (USD per request), total_tokens, average_tokens (per request), cache_hit_percentage (prompt cache hit rate, 0-100), error_count, error_percentage (error rate, 0-100), average_latency (seconds), average_ttft (seconds) or average_tps — one metric per call, so call again for another. This is the tool for any 'X over time' / 'X trend' question, errors and latency included — error_percentage is the metric for 'error rate as a trend'. Use breakdown_by to choose the series dimension: model (default), deployment_name, customer_identifier, or organization_key_id (per API key; series are keyed by key id with an id->name map attached). Use scope to choose the counted entity: span (default) counts individual spans/LLM requests; trace counts whole traces (a trace is failed when ANY of its spans failed — usually what 'how often do my runs fail' means; buckets key on trace start); thread counts threads by latest activity. Non-span scopes serve a subset: trace allows number_of_requests (=trace count), total_cost, total_tokens, error_count, error_percentage, average_cost, average_tokens, with breakdown_by limited to customer_identifier or organization_key_id (omit for one all-traces series); thread allows number_of_requests (=thread count), total_cost, total_tokens, average_latency, average_ttft, average_tps, with no breakdown_by. filters require scope=span. Long windows are downsampled and only the largest series are kept.",
+   "description": "Get one metric over time, one series per model, API key, user or deployment. Response is {\"<metric>\": [{\"date_group\": <bucket start, ISO>, \"<series>\": <value|null>, ...}]}: one row per time bucket, one key per series. A null is a bucket with no data, not a zero. Use metric to pick the series value: number_of_requests (default), total_cost (USD), average_cost (USD per request), total_tokens, average_tokens (per request), cache_hit_percentage (prompt cache hit rate, 0-100), error_count, error_percentage (error rate, 0-100), average_latency (seconds), average_ttft (seconds) or average_tps — one metric per call, so call again for another. This is the tool for any 'X over time' / 'X trend' question, errors and latency included — error_percentage is the metric for 'error rate as a trend'. Use breakdown_by to choose the series dimension: model (default), deployment_name, customer_identifier, or organization_key_id (per API key; series are keyed by key id with an id->name map attached). Use scope to choose the counted entity: span (default) counts individual spans/LLM requests; trace counts whole traces (a trace is failed when ANY of its spans failed — usually what 'how often do my runs fail' means; buckets key on trace start); thread counts threads by latest activity. Non-span scopes serve a subset: trace allows number_of_requests (=trace count), total_cost, total_tokens, error_count, error_percentage, average_cost, average_tokens, with breakdown_by limited to customer_identifier or organization_key_id (omit for one all-traces series); thread allows number_of_requests (=thread count), total_cost, total_tokens, average_latency, average_ttft, average_tps, with no breakdown_by. filters require scope=span.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -6351,6 +6350,115 @@
      }
     },
     "required": []
+   },
+   "readOnly": true
+  },
+  {
+   "name": "metric_comparison_get",
+   "description": "Compare LLM metrics between two time windows in ONE call: the current window and a prior one (default: the window of equal length immediately before). Use it for every 'did X spike / jump / drop / change' and 'why did cost / errors / latency change' question instead of calling metric_summary or a *_usage_list tool once per window. Returns `summary`: every total metric as {current, prior, delta, percent_change}; and, per dimension in `breakdown_by`, the rows that changed most on `sort_by` as {current, prior, delta}. Pass all the dimensions you need in one call, e.g. breakdown_by=[\"model\", \"provider_id\", \"organization_key_id\"], rather than one call per dimension. A null `current` or `prior` means the row ranked below the rows read for that window: its value there is unknown, and `current_at_most` / `prior_at_most` is the most it can be. Such a row is NOT new, gone, or zero in that window. PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. The filter IS supported.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "is_workspace_level": {
+      "type": "boolean",
+      "description": "`is_workspace_level=true` with `workspace=<workspace uuid>` aggregates every project of that workspace."
+     },
+     "workspace": {
+      "type": "string",
+      "description": "Workspace UUID (`unique_company_organization_id`), read with `is_workspace_level=true`."
+     },
+     "start_time": {
+      "type": "string",
+      "description": "Start of the CURRENT window (ISO 8601)."
+     },
+     "end_time": {
+      "type": "string",
+      "description": "End of the CURRENT window (ISO 8601)."
+     },
+     "prior_start_time": {
+      "type": "string",
+      "description": "Start of the PRIOR window (ISO 8601). Omit both prior bounds for the window of equal length ending at start_time."
+     },
+     "prior_end_time": {
+      "type": "string",
+      "description": "End of the PRIOR window (ISO 8601)."
+     },
+     "environment": {
+      "type": "string",
+      "enum": [
+       "prod",
+       "stage",
+       "test",
+       "all"
+      ],
+      "description": "Environment filter"
+     },
+     "filters": {
+      "type": "object",
+      "description": "Filter the input population BEFORE ranking/summarizing. Shape: {\"<field>\": {\"operator\": \"<op>\", \"value\": \"<val>\"}}. CRITICAL: operator \"\" (empty string) means EXACT EQUALITY — pass it as a literal empty string, NOT a placeholder. Filterable fields and their semantics: \"provider_id\" — provider slug for provider-scoped questions. Canonical slugs: \"anthropic\", \"openai\", \"azure_foundry\", \"bedrock\", \"google_gemini_ai\", \"google_vertex_ai\", \"cohere\", \"deepseek\", \"fireworks\", \"groq\", \"mistral\", \"moonshot\", \"openrouter\", \"perplexity\", \"together_ai\", \"xai\", \"cerebras\". NOTE the underscored compound forms — \"google\" is NOT a slug (use \"google_gemini_ai\" or \"google_vertex_ai\"); \"vertex\" is NOT a slug (use \"google_vertex_ai\"); Azure is \"azure_foundry\", but logs from before the Azure providers were merged keep their old slugs \"azure_openai\", \"azure_deepseek\" and \"azure\" — for Azure questions query all four and combine. REQUIRED when the user names a specific provider; without it the tool returns a global ranking/summary across ALL providers, which is the wrong answer for provider-scoped questions. If the user says \"Google\" without specifying Gemini vs Vertex, ask which one or call separately for both and combine. Example: {\"provider_id\": {\"operator\": \"\", \"value\": \"anthropic\"}}. \"model\" — specific model string; used for model-name filtering, NOT provider filtering. Use operator \"icontains\" for model — stored names carry version/date suffixes (\"gpt-5.1-2025-11-13\"), so an exact match on \"gpt-5.1\" misses most logs. \"organization_key_id\" — UUID of an API key (resolve a user-given key name via api_key_list first; this field never accepts names). \"customer_identifier\" — end-user/customer tag string. \"deployment_name\" — deployment slug string. This filter IS supported on every dashboard tool whose schema exposes a `filters` parameter (the *_usage_list family, metric_timeseries, metric_summary, metric_chart_get, end_user_active_summary, metric_quantile_timeseries, metric_quantile_summary); never tell the user a tool that has this parameter cannot filter by these fields."
+     },
+     "credential_type": {
+      "type": "string",
+      "enum": [
+       "managed",
+       "custom",
+       "all"
+      ],
+      "description": "Narrow results by who owns the credentials used for the request. 'managed' = only Respan managed keys (used_custom_credential=false); 'custom' = only customer BYOK keys (used_custom_credential=true); 'all' (default) = no filter. 'managed' and 'custom' bypass dashboard MVs and scan ch_log_v3 — slower on wide windows."
+     },
+     "breakdown_by": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "model",
+        "organization_key_id",
+        "provider_id",
+        "prompt_id",
+        "deployment_id",
+        "customer_identifier"
+       ]
+      },
+      "description": "Dimensions to rank by change between the windows, e.g. [\"model\", \"provider_id\", \"organization_key_id\"] to find what drove a change. Omit for the totals only."
+     },
+     "sort_by": {
+      "type": "string",
+      "enum": [
+       "number_of_requests",
+       "total_cost",
+       "total_prompt_tokens",
+       "total_completion_tokens",
+       "total_tokens",
+       "error_count",
+       "error_percentage",
+       "average_prompt_tokens",
+       "average_completion_tokens",
+       "average_tokens",
+       "average_cost",
+       "average_latency",
+       "average_tps",
+       "average_ttft",
+       "prompt_cache_hit_tokens",
+       "reasoning_tokens",
+       "max_cost",
+       "max_tokens",
+       "max_latency",
+       "unique_customers",
+       "latency_p_50",
+       "latency_p_95",
+       "latency_p_99"
+      ],
+      "description": "Metric the breakdowns compare (default: total_cost). The totals always carry every metric."
+     },
+     "limit": {
+      "type": "integer",
+      "description": "Rows per breakdown, largest change first (default 10, max 25)."
+     }
+    },
+    "required": [
+     "start_time",
+     "end_time"
+    ]
    },
    "readOnly": true
   },
@@ -6499,7 +6607,7 @@
   },
   {
    "name": "metric_summary",
-   "description": "Get a single-row LLM metrics summary — aggregated totals for the entire time range: number_of_requests, total_cost (USD), total_tokens, total_prompt_tokens, total_completion_tokens, average_latency (seconds), average_tps, average_ttft (seconds), error_count, error_percentage. Best for 'how am I doing', 'give me an overview', 'what is my error rate', and for period-over-period 'did X spike?' questions (call this tool TWICE — current window + prior window of equal length — and diff the metric). PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. Without this filter, the result is aggregated across ALL providers — wrong answer for a provider-scoped question. The filter IS supported.",
+   "description": "Get a single-row LLM metrics summary — aggregated totals for the entire time range: number_of_requests, total_cost (USD), total_tokens, total_prompt_tokens, total_completion_tokens, average_latency (seconds), average_tps, average_ttft (seconds), error_count, error_percentage. Best for 'how am I doing', 'give me an overview', 'what is my error rate'. For period-over-period questions ('did X spike?', 'why did cost jump?') use metric_comparison_get instead: it reads both windows in one call. PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. Without this filter, the result is aggregated across ALL providers — wrong answer for a provider-scoped question. The filter IS supported.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -8250,7 +8358,7 @@
   },
   {
    "name": "provider_list",
-   "description": "List the global provider catalog: which providers the gateway supports. Returns provider_id, provider_name, moderation, timestamps; never credentials.",
+   "description": "List the global provider catalog: which providers the gateway supports. Returns provider_id, provider_name, timestamps; never credentials.",
    "inputSchema": {
     "type": "object",
     "properties": {},
@@ -11240,7 +11348,7 @@
   },
   {
    "name": "trace_summary",
-   "description": "Get aggregate trace statistics (server-side, NO pagination). Use instead of trace_list when you need counts or totals — not individual entries. RETURNS: number_of_requests (trace count), total_count, total_cost (USD), total_tokens, total_prompt_tokens, total_completion_tokens, total_span_count, total_llm_call_count, total_error_count (failed spans across all traces), errored_trace_count (traces with >= 1 failed span), error_percentage (errored_trace_count / trace count * 100), total_duration (seconds). Supports time range, environment, and field filters (same format as trace_list). Use for: 'how many traces', 'total trace cost', 'total errors across traces', 'total span count', 'how many traces errored', 'trace error rate', 'traces with duration > 10s'.",
+   "description": "Get aggregate trace statistics (server-side, NO pagination). Use instead of trace_list when you need counts or totals — not individual entries. RETURNS: number_of_requests (trace count), total_count, total_cost (USD), total_tokens, total_prompt_tokens, total_completion_tokens, total_span_count, total_llm_call_count, total_error_count (failed spans across all traces), errored_trace_count (traces with >= 1 failed span), error_percentage (errored_trace_count / trace count * 100), total_duration (seconds). Supports time range, environment, and field filters (same format as trace_list). Use for: 'how many traces', 'total trace cost', 'total errors across traces', 'total span count', 'how many traces errored', 'trace error rate', 'traces with duration > 10s'. COMPARE: pass group_by (a metadata key as metadata__<key>, or prompt_version_number) to get a paginated list instead (results, count, next, previous; page / page_size): one summary per value with the fields above, the value in metadata ({key: value}) or prompt_version_number, ordered by when each value first appeared, plus behavior_summary (true_counts, scored_counts, average_final_score) with behavior_columns. Filters apply to every result. Example, compare one config's versions: filters {\"metadata__config\": {\"operator\": \"\", \"value\": \"support-bot\"}}, group_by \"metadata__version\". List metadata keys and values with the trace filter options.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -11274,9 +11382,28 @@
       "type": "object",
       "description": "Optional filters. Same format as trace_list: Format: {\"field\": {\"operator\": \"<op>\", \"value\": <val>}}. Operators: '' (exact), 'in', 'not', 'icontains', 'startswith', 'gt', 'gte', 'lt', 'lte', 'empty', 'not_empty'. Example: {\"duration\": {\"operator\": \"gte\", \"value\": 10.0}}"
      },
-     "topic_counts": {
+     "group_by": {
+      "type": "string",
+      "description": "Group the summary by one key: metadata__<key> (any metadata key you send, e.g. metadata__version) or prompt_version_number. Returns a paginated list of summaries, one per value, ordered by when each value first appeared."
+     },
+     "page": {
+      "type": "integer",
+      "description": "Page number, 1-based (server default when omitted)."
+     },
+     "page_size": {
+      "type": "integer",
+      "description": "Rows per page (server default when omitted; the server enforces its own maximum)."
+     },
+     "behavior_columns": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Behaviors to count per trace (custom behavior ids, from behavior_list). Adds behavior_summary (to each result with group_by)."
+     },
+     "is_including_behavior_final_score": {
       "type": "boolean",
-      "description": "Also return per-topic trace counts for the filtered window."
+      "description": "With behavior_columns: also return scored_counts, scored_trace_count and average_final_score (0-1, higher is better)."
      }
     },
     "required": []
