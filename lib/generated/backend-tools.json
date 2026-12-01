@@ -497,7 +497,7 @@
   },
   {
    "name": "api_key_usage_list",
-   "description": "Get top API keys ranked by a metric. Response is {<sort_by metric>: [rows]}; with include_all_metrics=true each row has: organization_key_id, organization_key_name, number_of_requests, total_cost (USD), total_tokens, average_latency (seconds), error_count. Only keys that appear in logs for the time range. This RANKS keys by traffic — it is NOT a key listing. PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. Without this filter, the result is top keys across ALL providers — wrong answer for a provider-scoped question. The filter IS supported (see the `filters` parameter).",
+   "description": "Get top API keys ranked by a metric. Response is {<sort_by metric>: [rows]}; with include_all_metrics=true each row has: organization_key_id, organization_key_name, number_of_requests, total_cost (USD), total_tokens, average_latency (seconds), error_count. Only keys that appear in logs for the time range. These are the Dashboard's top lists: each row's numbers equal metric_summary's for that one item, with the same range, environment and filters (pass include_all_metrics=true to get every metric). This RANKS keys by traffic — it is NOT a key listing. PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. Without this filter, the result is top keys across ALL providers — wrong answer for a provider-scoped question. The filter IS supported (see the `filters` parameter).",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -2934,7 +2934,7 @@
   },
   {
    "name": "deployment_usage_list",
-   "description": "Get top deployments ranked by a metric. Grouped by deployment_id (the dedup-safe Integration uuid; deployments sharing a name stay separate). Response is {<sort_by metric>: [rows]}; with include_all_metrics=true each row has: deployment_id, deployment_name (latest), number_of_requests, total_cost (USD), total_tokens, average_latency (seconds), error_count. Only deployments that appear in logs for the time range. PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. Without this filter, the result is top deployments across ALL providers. The filter IS supported.",
+   "description": "Get top deployments ranked by a metric. Grouped by deployment_id (the dedup-safe Integration uuid; deployments sharing a name stay separate). Response is {<sort_by metric>: [rows]}; with include_all_metrics=true each row has: deployment_id, deployment_name (latest), number_of_requests, total_cost (USD), total_tokens, average_latency (seconds), error_count. Only deployments that appear in logs for the time range. These are the Dashboard's top lists: each row's numbers equal metric_summary's for that one item, with the same range, environment and filters (pass include_all_metrics=true to get every metric). PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. Without this filter, the result is top deployments across ALL providers. The filter IS supported.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -3144,7 +3144,7 @@
   },
   {
    "name": "end_user_usage_list",
-   "description": "Get top users (customer_identifier) ranked by a metric. Response is {<sort_by metric>: [rows]}; with include_all_metrics=true each row has: customer_identifier, name/email (if available), number_of_requests, total_cost (USD), total_tokens, average_latency (seconds), error_count. Only users that appear in logs for the time range. PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. Without this filter, the result is top users across ALL providers. The filter IS supported.",
+   "description": "Get top users (customer_identifier) ranked by a metric. Response is {<sort_by metric>: [rows]}; with include_all_metrics=true each row has: customer_identifier, name/email (if available), number_of_requests, total_cost (USD), total_tokens, average_latency (seconds), error_count. Only users that appear in logs for the time range. These are the Dashboard's top lists: each row's numbers equal metric_summary's for that one item, with the same range, environment and filters (pass include_all_metrics=true to get every metric). PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. Without this filter, the result is top users across ALL providers. The filter IS supported.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -6263,7 +6263,7 @@
   },
   {
    "name": "metric_chart_get",
-   "description": "Get one metric over time, one series per model, API key, user or deployment. Response is {\"<metric>\": [{\"date_group\": <bucket start, ISO>, \"<series>\": <value|null>, ...}]}: one row per time bucket, one key per series. A null is a bucket with no data, not a zero. Use metric to pick the series value: number_of_requests (default), total_cost (USD), average_cost (USD per request), total_tokens, average_tokens (per request), cache_hit_percentage (prompt cache hit rate, 0-100), error_count, error_percentage (error rate, 0-100), average_latency (seconds), average_ttft (seconds) or average_tps — one metric per call, so call again for another. This is the tool for any 'X over time' / 'X trend' question, errors and latency included — error_percentage is the metric for 'error rate as a trend'. Use breakdown_by to choose the series dimension: model (default), deployment_name, customer_identifier, or organization_key_id (per API key; series are keyed by key id with an id->name map attached). Use scope to choose the counted entity: span (default) counts individual spans/LLM requests; trace counts whole traces (a trace is failed when ANY of its spans failed — usually what 'how often do my runs fail' means; buckets key on trace start); thread counts threads by latest activity. Non-span scopes serve a subset: trace allows number_of_requests (=trace count), total_cost, total_tokens, error_count, error_percentage, average_cost, average_tokens, with breakdown_by limited to customer_identifier or organization_key_id (omit for one all-traces series); thread allows number_of_requests (=thread count), total_cost, total_tokens, average_latency, average_ttft, average_tps, with no breakdown_by. filters require scope=span.",
+   "description": "Get one metric over time, one series per model, API key, user or deployment. Response is {\"<metric>\": [{\"date_group\": <bucket start, ISO>, \"<series>\": <value|null>, ...}]}: one row per time bucket, one key per series. A null is a bucket with no data, not a zero. Use metric to pick the series value: number_of_requests (default), total_cost (USD), average_cost (USD per request), total_tokens, average_tokens (per request), cache_hit_percentage (prompt cache hit rate, 0-100), error_count, error_percentage (error rate, 0-100), average_latency (seconds), average_ttft (seconds) or average_tps — one metric per call, so call again for another. This is the tool for any 'X over time' / 'X trend' question, errors and latency included — error_percentage is the metric for 'error rate as a trend'. Use breakdown_by to choose the series dimension: model (default), deployment_name, customer_identifier, or organization_key_id (per API key; series are keyed by key id with an id->name map attached). Use scope to choose the counted entity: span (default) counts individual spans/LLM requests; trace counts whole traces (a trace is failed when ANY of its spans failed — usually what 'how often do my runs fail' means; buckets key on trace start); thread counts threads by latest activity. Non-span scopes serve a subset: trace allows number_of_requests (=trace count), total_cost, total_tokens, error_count, error_percentage, average_cost, average_tokens, with breakdown_by limited to customer_identifier or organization_key_id (omit for one all-traces series); thread allows number_of_requests (=thread count), total_cost, total_tokens, average_latency, average_ttft, average_tps, with no breakdown_by. filters require scope=span. These are the Dashboard's charts: the same spans and buckets. Times are UTC unless timezone_offset is set. Without start_time, end_time or summary_type the range is the last 30 days; a range longer than 90 days is cut to its latest 90 days, as on the Dashboard. A range with no requests returns an empty result (zeros, nulls or no series), not an error.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -6464,7 +6464,7 @@
   },
   {
    "name": "metric_quantile_summary",
-   "description": "Get P50/P90/P95/P99 percentile metrics as a single-row summary. Returns: latency_quantiles_p_50/90/95/99 (seconds), ttft_quantiles_p_50/90/95/99 (seconds), tps_quantiles_p_50/90/95/99, prompt_tokens_quantiles, completion_tokens_quantiles. Use for 'what is my p99 latency' as a single number.",
+   "description": "Get P50/P90/P95/P99 percentile metrics as a single-row summary. Returns: latency_quantiles_p_50/90/95/99 (seconds), ttft_quantiles_p_50/90/95/99 (seconds), tps_quantiles_p_50/90/95/99, prompt_tokens_quantiles, completion_tokens_quantiles. Use for 'what is my p99 latency' as a single number. A range with no requests returns nulls. Percentiles are estimates and can differ from the Dashboard's percentile charts by a few percent.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -6531,7 +6531,7 @@
   },
   {
    "name": "metric_quantile_timeseries",
-   "description": "Get P50/P90/P95/P99 percentile metrics over time. Returns time-bucketed quantiles for: latency (seconds), ttft (seconds), tps, prompt_tokens, completion_tokens. Use for 'p99 latency trend' or tail-latency analysis.",
+   "description": "Get P50/P90/P95/P99 percentile metrics over time. Returns time-bucketed quantiles for: latency (seconds), ttft (seconds), tps, prompt_tokens, completion_tokens. Use for 'p99 latency trend' or tail-latency analysis. Percentiles are estimates and can differ from the Dashboard's percentile charts by a few percent.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -6607,7 +6607,7 @@
   },
   {
    "name": "metric_summary",
-   "description": "Get a single-row LLM metrics summary — aggregated totals for the entire time range: number_of_requests, total_cost (USD), total_tokens, total_prompt_tokens, total_completion_tokens, average_latency (seconds), average_tps, average_ttft (seconds), error_count, error_percentage. Best for 'how am I doing', 'give me an overview', 'what is my error rate'. For period-over-period questions ('did X spike?', 'why did cost jump?') use metric_comparison_get instead: it reads both windows in one call. PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. Without this filter, the result is aggregated across ALL providers — wrong answer for a provider-scoped question. The filter IS supported.",
+   "description": "Get a single-row LLM metrics summary — aggregated totals for the entire time range: number_of_requests, total_cost (USD), total_tokens, total_prompt_tokens, total_completion_tokens, average_latency (seconds), average_tps, average_ttft (seconds), error_count, error_percentage. These are the Dashboard's summary numbers for the same range, environment and filters; total_cost is the sum of each request's logged cost, as on the Dashboard and Logs pages. Percentiles (latency_p_50 to latency_p_99) are null here: use metric_quantile_summary. Best for 'how am I doing', 'give me an overview', 'what is my error rate'. For period-over-period questions ('did X spike?', 'why did cost jump?') use metric_comparison_get instead: it reads both windows in one call. PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. Without this filter, the result is aggregated across ALL providers — wrong answer for a provider-scoped question. The filter IS supported. Times are UTC unless timezone_offset is set. Without start_time, end_time or summary_type the range is the last 30 days; a range longer than 90 days is cut to its latest 90 days, as on the Dashboard. A range with no requests returns an empty result (zeros, nulls or no series), not an error.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -6673,7 +6673,7 @@
   },
   {
    "name": "metric_timeseries",
-   "description": "Get LLM usage metrics as a time-bucketed breakdown (multiple rows by date). Each row: date_group, number_of_requests, total_cost (USD), total_tokens, average_latency (seconds), average_tps, average_ttft (seconds), error_count. For a single-row total, use metric_summary instead.",
+   "description": "Get the Dashboard's metrics per time bucket: one row per bucket (time_tick minute, hour or day; default hour), empty buckets as zeros. Each row: date_group, number_of_requests, total_cost (USD), total_tokens, average_latency (seconds), average_tps, average_ttft (seconds), error_count. For a single-row total, use metric_summary instead; for one metric split by model, API key, user or deployment, use metric_chart_get. Times are UTC unless timezone_offset is set. Without start_time, end_time or summary_type the range is the last 30 days; a range longer than 90 days is cut to its latest 90 days, as on the Dashboard. A range with no requests returns an empty result (zeros, nulls or no series), not an error.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -6803,7 +6803,7 @@
   },
   {
    "name": "model_usage_list",
-   "description": "Get top models ranked by a metric. Response is {<sort_by metric>: [rows]}; with include_all_metrics=true each row has: model name, number_of_requests, total_cost (USD), total_tokens, average_latency (seconds), error_count. Only models that appear in logs for the time range. Use credential_type='managed' to restrict to Respan-managed keys (BYOK requests excluded). PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. Without this filter, the result is top models across ALL providers — even if the top model happens to belong to the named provider, the call did not actually scope to it. The filter IS supported.",
+   "description": "Get top models ranked by a metric. Response is {<sort_by metric>: [rows]}; with include_all_metrics=true each row has: model name, number_of_requests, total_cost (USD), total_tokens, average_latency (seconds), error_count. Only models that appear in logs for the time range. These are the Dashboard's top lists: each row's numbers equal metric_summary's for that one item, with the same range, environment and filters (pass include_all_metrics=true to get every metric). Use credential_type='managed' to restrict to Respan-managed keys (BYOK requests excluded). PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. Without this filter, the result is top models across ALL providers — even if the top model happens to belong to the named provider, the call did not actually scope to it. The filter IS supported.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -8055,7 +8055,7 @@
   },
   {
    "name": "prompt_usage_list",
-   "description": "Get top prompts ranked by a metric. Response is {<sort_by metric>: [rows]}; with include_all_metrics=true each row has: prompt name/ID, number_of_requests, total_cost (USD), total_tokens, average_latency (seconds), error_count. IMPORTANT: only prompts that appear in logs — NOT all prompts in the project. For total prompt count, use prompt_list. BEST FOR: 'which prompt has the most errors' (sort_by=error_count), 'which prompt costs the most' (sort_by=total_cost), 'slowest prompt' (sort_by=average_latency). Results are sorted by the chosen metric; pass include_all_metrics=true for the other metrics. PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. Without this filter, the result is top prompts across ALL providers — wrong answer for a provider-scoped question. The filter IS supported.",
+   "description": "Get top prompts ranked by a metric. Response is {<sort_by metric>: [rows]}; with include_all_metrics=true each row has: prompt name/ID, number_of_requests, total_cost (USD), total_tokens, average_latency (seconds), error_count. IMPORTANT: only prompts that appear in logs — NOT all prompts in the project. For total prompt count, use prompt_list. These are the Dashboard's top lists: each row's numbers equal metric_summary's for that one item, with the same range, environment and filters (pass include_all_metrics=true to get every metric). BEST FOR: 'which prompt has the most errors' (sort_by=error_count), 'which prompt costs the most' (sort_by=total_cost), 'slowest prompt' (sort_by=average_latency). Results are sorted by the chosen metric; pass include_all_metrics=true for the other metrics. PROVIDER-SCOPED QUESTIONS (user names Anthropic/OpenAI/Google/etc.): you MUST pass filters={\"provider_id\": {\"operator\": \"\", \"value\": \"<provider>\"}}. Without this filter, the result is top prompts across ALL providers — wrong answer for a provider-scoped question. The filter IS supported.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -8368,7 +8368,7 @@
   },
   {
    "name": "provider_usage_list",
-   "description": "Get top providers (e.g. openai, anthropic) ranked by a metric. Response is {<sort_by metric>: [rows]}; with include_all_metrics=true each row has: provider_id, number_of_requests, total_cost (USD), total_tokens, average_latency (seconds), error_count. Only providers in logs for the time range. Use credential_type='managed' to restrict to Respan-managed keys (BYOK requests excluded).",
+   "description": "Get top providers (e.g. openai, anthropic) ranked by a metric. Response is {<sort_by metric>: [rows]}; with include_all_metrics=true each row has: provider_id, number_of_requests, total_cost (USD), total_tokens, average_latency (seconds), error_count. Only providers in logs for the time range. These are the Dashboard's top lists: each row's numbers equal metric_summary's for that one item, with the same range, environment and filters (pass include_all_metrics=true to get every metric). Use credential_type='managed' to restrict to Respan-managed keys (BYOK requests excluded).",
    "inputSchema": {
     "type": "object",
     "properties": {
