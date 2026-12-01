@@ -284,3 +284,44 @@ describe('fitQueryResult', () => {
     expect(fitted.rows[0][1].length).toBeLessThan(300);
   });
 });
+
+describe('incident and error trend tools', () => {
+  it('reads one incident and drops the dashboard paths', async () => {
+    const detail = {
+      incident: { id: 'i1', title: 'Not found in prod' },
+      contributors: { items: [{ fingerprint: 'FP1', error_group_url: '/api/pulses/errors/FP1/' }] },
+      occurrence_preview: [{ unique_id: 'u1', log_url: '/api/request-logs/u1/' }],
+      links: { timeseries: '/api/pulses/incidents/i1/timeseries/' },
+    };
+    const { client, call } = await fixture([{ body: detail }]);
+    try {
+      const result = await client.callTool({ name: 'incident_get', arguments: { incident_id: 'i1' } });
+      expect(call()).toEqual({ method: 'POST', path: '/api/pulses/incidents/i1/', query: {}, body: undefined });
+      const body = JSON.parse(text(result));
+      expect(body.contributors.items[0]).toEqual({ fingerprint: 'FP1' });
+      expect(body.occurrence_preview[0]).toEqual({ unique_id: 'u1' });
+      expect(body.links).toBeUndefined();
+    } finally { await client.close(); }
+  });
+
+  it('sends the error trend window, grain and grouping in the body', async () => {
+    const { client, call } = await fixture([{ body: { granularity: 'hour', group_by: 'issue', series: [] } }]);
+    try {
+      await client.callTool({ name: 'error_group_timeseries', arguments: { ...window, granularity: 'hour', group_by: 'issue', status: 404 } });
+      expect(call()).toEqual({ method: 'POST', path: '/api/pulses/errors/timeseries/', query: {}, body: { ...window, granularity: 'hour', group_by: 'issue', status: 404 } });
+    } finally { await client.close(); }
+  });
+
+  it('are found by tool_search, read-only, with their full contract', async () => {
+    const { client } = await fixture();
+    try {
+      const result = await client.callTool({ name: 'tool_search', arguments: { keywords: 'select:incident_get,error_group_timeseries' } });
+      const tools = JSON.parse(text(result)).tools as Array<{ name: string; description: string; annotations?: { readOnlyHint?: boolean } }>;
+      expect(tools.map((tool) => tool.name).sort()).toEqual(['error_group_timeseries', 'incident_get']);
+      for (const tool of tools) {
+        expect(tool.annotations?.readOnlyHint, tool.name).toBe(true);
+        expect(tool.description, tool.name).toContain('span_get');
+      }
+    } finally { await client.close(); }
+  });
+});
