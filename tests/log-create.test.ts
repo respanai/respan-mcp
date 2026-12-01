@@ -3,7 +3,13 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../lib/shared/mcp-handler.js';
 import type { AuthenticatedClient } from '../lib/shared/client.js';
-import { SAMPLE_METADATA_KEY, SAMPLE_METADATA_VALUE, SIGN_IN_REFUSAL } from '../lib/logs/create.js';
+import {
+  LEGACY_LOG_CREATE_PATH,
+  SAMPLE_LOG_PATH,
+  SAMPLE_METADATA_KEY,
+  SAMPLE_METADATA_VALUE,
+  SIGN_IN_REFUSAL,
+} from '../lib/logs/create.js';
 import { SERVER_INSTRUCTIONS } from '../lib/shared/instructions.js';
 
 type Reply = { status?: number; body: unknown };
@@ -41,7 +47,7 @@ describe('log_create', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('posts the labeled sample and reads it back until it is stored', async () => {
+  it('asks the setup check for its unbilled sample and reads it back until it is stored', async () => {
     const { client, call, fetch } = await fixture([
       { status: 201, body: { unique_id: 'log-1' } },
       { status: 404, body: { detail: 'Not found.' } },
@@ -51,12 +57,41 @@ describe('log_create', () => {
       const { result, payload } = await runTool(client);
       expect(result.isError).toBeFalsy();
       expect(payload).toMatchObject({ span_id: 'log-1', is_stored: true });
-      const created = call(0);
-      expect(created).toMatchObject({ method: 'POST', path: '/api/request-logs/create/' });
-      expect(created.body.cost).toBe(0);
-      expect(created.body.metadata).toEqual({ [SAMPLE_METADATA_KEY]: SAMPLE_METADATA_VALUE });
+      // The backend builds and marks the sample: the tool sends no body.
+      expect(call(0)).toEqual({ method: 'POST', path: SAMPLE_LOG_PATH, body: undefined });
       expect(call(1)).toMatchObject({ method: 'GET', path: '/api/request-logs/log-1/' });
       expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('on a backend without the setup check, logs the labeled sample through the logging API', async () => {
+    const { client, call, fetch } = await fixture([
+      { status: 404, body: { detail: 'Not found.' } },
+      { status: 201, body: { unique_id: 'log-4' } },
+      { body: { id: 'log-4' } },
+    ]);
+    try {
+      const { payload } = await runTool(client);
+      expect(payload).toMatchObject({ span_id: 'log-4', is_stored: true });
+      const created = call(1);
+      expect(created).toMatchObject({ method: 'POST', path: LEGACY_LOG_CREATE_PATH });
+      expect(created.body.cost).toBe(0);
+      expect(created.body.metadata).toEqual({ [SAMPLE_METADATA_KEY]: SAMPLE_METADATA_VALUE });
+      expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('does not fall back on a setup-check error other than not-found', async () => {
+    const { client, fetch } = await fixture([{ status: 502, body: { detail: 'The sample log could not be sent; try again.' } }]);
+    try {
+      const { result } = await runTool(client);
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('502');
+      expect(fetch).toHaveBeenCalledTimes(1);
     } finally {
       await client.close();
     }
