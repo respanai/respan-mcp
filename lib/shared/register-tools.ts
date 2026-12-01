@@ -17,6 +17,7 @@ import { ERROR_ROUTES } from '../errors/tools.js';
 import { SIMULATION_ROUTES } from '../simulations/tools.js';
 import { registerLogCreateTool } from '../logs/create.js';
 import { RETENTION_GET_TOOL_NAME, SETTINGS_ROUTES, registerRetentionTool } from '../settings/tools.js';
+import { WORKSPACE_ROUTES } from '../workspace/tools.js';
 
 /** Tools registered outside the route table, and the index's own tools. */
 const UNROUTED_TOOL_NAMES = ['ab_test_summary', 'span_filter_schema_get', 'query_run', 'query_schema_get', 'prompt_run', 'prompt_deploy', 'prompt_version_update', 'prompt_list', 'log_create', RETENTION_GET_TOOL_NAME, 'project_list', 'project_switch', 'tool_search', 'tool_run'];
@@ -27,6 +28,7 @@ export const PUBLISHED_TOOL_NAMES: ReadonlySet<string> = new Set([
   ...Object.keys(ERROR_ROUTES),
   ...Object.keys(SETTINGS_ROUTES),
   ...Object.keys(SIMULATION_ROUTES),
+  ...Object.keys(WORKSPACE_ROUTES),
   ...UNROUTED_TOOL_NAMES,
 ]);
 
@@ -35,6 +37,7 @@ export function registerRespanTools(server: McpServer, client: AuthenticatedClie
   registerRoutedTools(server, client, ERROR_ROUTES, PUBLISHED_TOOL_NAMES);
   registerRoutedTools(server, client, SETTINGS_ROUTES, PUBLISHED_TOOL_NAMES);
   registerRoutedTools(server, client, SIMULATION_ROUTES, PUBLISHED_TOOL_NAMES);
+  registerRoutedTools(server, client, WORKSPACE_ROUTES, PUBLISHED_TOOL_NAMES);
   registerFilterSchemaTools(server, client);
   registerQueryTools(server, client);
   registerProjectTools(server, client);

@@ -8,8 +8,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { AuthenticatedClient } from './client.js';
-import { rawFetch } from './client.js';
-import { BACKEND_TOOLS, registerBackendTool, type BackendToolContract } from './backend-tool.js';
+import { NEXT_STEP_PREFIX, rawFetch } from './client.js';
+import { BACKEND_TOOLS, DESCRIPTION_MAX_CHARS, registerBackendTool, type BackendToolContract } from './backend-tool.js';
 import { ADDITIVE_WRITE_TOOL, DESTRUCTIVE_TOOL } from './tool-policy.js';
 import { TOOL_ALIASES, resolveToolName } from './tool-aliases.js';
 import { READ_ONLY_WORKSPACE_TOOL, omitKeys, truncateStrings } from './tool-result.js';
@@ -62,6 +62,11 @@ export interface BackendRoute {
   confirm?: string;
   /** Refuse when the record at the request path is the API key this connection uses. */
   isRefusingOwnKey?: boolean;
+  /**
+   * Who may call the tool ("a workspace admin ..."): added to the end of the
+   * description's first paragraph, and to a 401 or 403 refusal.
+   */
+  requires?: string;
 }
 
 const SUMMARY_ONLY_PAGE_SIZE = 1;
@@ -72,6 +77,8 @@ const KEY_PREFIX_FIELD = 'prefix';
 const BEARER_PREFIX = 'Bearer ';
 
 const PLACEHOLDER = /\{([a-z0-9_]+)\}/g;
+/** rawFetch's error text for a refused credential. */
+const REFUSED_STATUS = /^40[13]\b/;
 const UNDASHED_ID = /^[0-9a-f]{32}$/i;
 const DASHED_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** rawFetch's error text for a 404. */
@@ -257,6 +264,30 @@ function alignSchema(node: unknown, published: ReadonlySet<string>): unknown {
   ]));
 }
 
+/**
+ * `description` with "Needs <requires>." after its first sentence, or before
+ * it when that would not fit, so the shortened description tools/list shows
+ * keeps it.
+ */
+export function withRequirement(description: string, requires: string | undefined): string {
+  if (!requires) return description;
+  const text = description.trim();
+  const needs = `Needs ${requires}.`;
+  const end = text.search(/[.!?](\s|$)/);
+  const cut = end === -1 ? text.length : end + 1;
+  if (cut + needs.length + 1 > DESCRIPTION_MAX_CHARS) return `${needs} ${text}`;
+  return `${text.slice(0, cut)} ${needs}${text.slice(cut)}`;
+}
+
+/** A 401 or 403 refusal that also says who may call the tool, before its next step. */
+export function withRefusalRequirement(error: unknown, requires: string | undefined): unknown {
+  if (!requires || !(error instanceof Error) || !REFUSED_STATUS.test(error.message)) return error;
+  const index = error.message.indexOf(NEXT_STEP_PREFIX);
+  const head = index === -1 ? error.message : error.message.slice(0, index);
+  const tail = index === -1 ? '' : error.message.slice(index);
+  return new Error(`${head}\nThis tool needs ${requires}.${tail}`);
+}
+
 /** The catalog contract narrowed to the arguments this route sends. */
 function routedContract(name: string, route: BackendRoute, published: ReadonlySet<string>): BackendToolContract {
   const contract = route.contract ?? BACKEND_TOOLS.get(name);
@@ -265,7 +296,7 @@ function routedContract(name: string, route: BackendRoute, published: ReadonlySe
   const { properties = {}, required = [], ...schema } = contract.inputSchema;
   return {
     ...contract,
-    description: alignText(contract.description, published),
+    description: withRequirement(alignText(contract.description, published), route.requires),
     inputSchema: alignSchema({
       ...schema,
       properties: Object.fromEntries(Object.entries(properties).filter(([key]) => sent.has(key))),
@@ -298,7 +329,8 @@ export function registerRoutedTools(
       let data: unknown;
       try {
         data = await send(args);
-      } catch (error) {
+      } catch (caught) {
+        const error = withRefusalRequirement(caught, route.requires);
         // A trace id is stored as it was sent, so the other form may be the one stored.
         const other = route.dashedId ? otherIdForm(args[route.dashedId]) : undefined;
         const isNotFound = error instanceof Error && error.message.startsWith(NOT_FOUND_PREFIX);

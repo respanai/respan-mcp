@@ -1,0 +1,133 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createServer } from '../lib/shared/mcp-handler.js';
+import type { AuthenticatedClient } from '../lib/shared/client.js';
+import { withRequirement } from '../lib/shared/backend-route.js';
+import { WORKSPACE_ROUTES } from '../lib/workspace/tools.js';
+
+async function fixture(
+  responses: Array<{ status?: number; body: unknown }> = [{ body: {} }],
+  { isReadOnly = false }: { isReadOnly?: boolean } = {},
+) {
+  let index = 0;
+  const fetch = vi.fn(async () => {
+    const response = responses[Math.min(index++, responses.length - 1)];
+    return new Response(JSON.stringify(response.body), { status: response.status ?? 200 });
+  });
+  const auth = { auth: 'Bearer fixture', baseUrl: 'https://api.example.invalid', fetch } as unknown as AuthenticatedClient;
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await createServer(auth, undefined, undefined, isReadOnly, true).connect(b);
+  const client = new Client({ name: 'workspace-test', version: '1' });
+  await client.connect(a);
+  const call = (i = 0) => {
+    const [url, init] = fetch.mock.calls[i] as unknown as [string, RequestInit];
+    const parsed = new URL(url);
+    return { method: init.method, path: parsed.pathname, query: Object.fromEntries(parsed.searchParams), body: init.body ? JSON.parse(String(init.body)) : undefined };
+  };
+  return { client, fetch, call };
+}
+const text = (result: any): string => result.content[0].text;
+const WS = 'ws-1';
+
+const READS = ['workspace_list', 'workspace_get', 'workspace_role_list', 'workspace_member_list', 'workspace_project_list', 'workspace_domain_list', 'workspace_billing_get', 'workspace_billing_breakdown_get', 'workspace_credit_transaction_list', 'workspace_subscription_list', 'workspace_limit_get', 'join_request_list'];
+const WRITES = ['workspace_update', 'workspace_member_invite', 'workspace_member_update', 'workspace_member_remove', 'workspace_project_access_grant', 'workspace_project_access_update', 'workspace_project_access_revoke', 'workspace_domain_create', 'workspace_domain_verify', 'join_request_approve', 'join_request_deny'];
+
+describe('workspace tools', () => {
+  it('list the role catalog', async () => {
+    const { client, call } = await fixture([{ body: [{ role: 'member' }] }]);
+    try {
+      await client.callTool({ name: 'workspace_role_list', arguments: {} });
+      expect(call()).toEqual({ method: 'GET', path: '/api/workspaces/roles/', query: {}, body: undefined });
+    } finally { await client.close(); }
+  });
+
+  it("change a member's workspace role", async () => {
+    const { client, call } = await fixture([{ body: { workspace_member_id: 5, role: 'guest' } }]);
+    try {
+      await client.callTool({ name: 'workspace_member_update', arguments: { workspace: WS, workspace_member_id: 5, role: 'guest' } });
+      expect(call()).toEqual({ method: 'PATCH', path: `/api/workspaces/${WS}/members/5/`, query: {}, body: { role: 'guest' } });
+    } finally { await client.close(); }
+  });
+
+  it('claim, list and verify a domain', async () => {
+    const { client, call } = await fixture([{ body: { id: 9 } }]);
+    try {
+      await client.callTool({ name: 'workspace_domain_create', arguments: { domain: 'acme.com' } });
+      await client.callTool({ name: 'workspace_domain_list', arguments: {} });
+      await client.callTool({ name: 'workspace_domain_verify', arguments: { domain_id: 9 } });
+      expect(call(0)).toEqual({ method: 'POST', path: '/organization/verifications/', query: {}, body: { domain: 'acme.com' } });
+      expect(call(1)).toMatchObject({ method: 'GET', path: '/organization/verifications/' });
+      expect(call(2)).toMatchObject({ method: 'POST', path: '/organization/verifications/9/checks/' });
+    } finally { await client.close(); }
+  });
+
+  it('set the domain join role and the data security settings', async () => {
+    const { client, call } = await fixture();
+    try {
+      await client.callTool({ name: 'workspace_update', arguments: { workspace: WS, domain_join_role: 'guest', is_mfa_required: false } });
+      expect(call()).toEqual({ method: 'PATCH', path: `/api/workspaces/${WS}/`, query: {}, body: { domain_join_role: 'guest', is_mfa_required: false } });
+    } finally { await client.close(); }
+  });
+
+  it('refuse a member removal or access revoke without the confirmed id, before any request', async () => {
+    const { client, fetch, call } = await fixture([{ status: 204, body: {} }]);
+    try {
+      for (const [name, args] of [
+        ['workspace_member_remove', { workspace: WS, workspace_member_id: '5' }],
+        ['workspace_project_access_revoke', { workspace: WS, role_id: '3', user_confirmation: '4' }],
+      ] as const) {
+        const result = await client.callTool({ name, arguments: args });
+        expect(result.isError, name).toBe(true);
+        expect(text(result), name).toContain('user_confirmation');
+      }
+      expect(fetch).not.toHaveBeenCalled();
+      await client.callTool({ name: 'workspace_member_remove', arguments: { workspace: WS, workspace_member_id: '5', user_confirmation: '5' } });
+      expect(call()).toEqual({ method: 'DELETE', path: `/api/workspaces/${WS}/members/5/`, query: {}, body: undefined });
+    } finally { await client.close(); }
+  });
+
+  it('say who may call the tool when the backend refuses', async () => {
+    const { client } = await fixture([{ status: 403, body: { detail: 'You do not have permission to perform this action.' } }]);
+    try {
+      const result = await client.callTool({ name: 'workspace_member_update', arguments: { workspace: WS, workspace_member_id: 5, role: 'guest' } });
+      expect(result.isError).toBe(true);
+      expect(text(result)).toContain('This tool needs an OAuth sign-in by a workspace admin or owner');
+      expect(text(result)).toContain('Next step:');
+    } finally { await client.close(); }
+  });
+
+  it('name the required role in every listed workspace description', async () => {
+    const { client } = await fixture();
+    try {
+      const tools = new Map((await client.listTools()).tools.map((tool) => [tool.name, tool]));
+      for (const name of [...READS, ...WRITES]) {
+        expect(tools.get(name)?.description, name).toMatch(/(^| )Needs (an?|any) /);
+      }
+    } finally { await client.close(); }
+  });
+
+  it('list the workspace reads and none of the writes on a read-only connection', async () => {
+    const { client } = await fixture([{ body: {} }], { isReadOnly: true });
+    try {
+      const names = new Set((await client.listTools()).tools.map((tool) => tool.name));
+      for (const read of READS) expect(names, read).toContain(read);
+      for (const write of WRITES) expect(names, write).not.toContain(write);
+    } finally { await client.close(); }
+  });
+
+  it('keep every workspace write off the read-only annotation', () => {
+    for (const [name, route] of Object.entries(WORKSPACE_ROUTES)) {
+      expect(route.contract?.readOnly, name).toBe(READS.includes(name));
+    }
+  });
+});
+
+describe('withRequirement', () => {
+  it('puts the requirement after the first sentence', () => {
+    expect(withRequirement('Do a thing. More detail.', 'a workspace admin')).toBe('Do a thing. Needs a workspace admin. More detail.');
+    expect(withRequirement('No period', 'x')).toBe('No period Needs x.');
+    const long = `${'word '.repeat(60).trim()}. Rest.`;
+    expect(withRequirement(long, 'a workspace admin')).toBe(`Needs a workspace admin. ${long}`);
+  });
+});
