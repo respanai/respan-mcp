@@ -53,6 +53,11 @@ export const TOOL_ALIASES: Readonly<Record<string, string>> = {
   limit_policy_config_delete: "limit_policy_delete",
   webhook_list: "webhook_config_list",
   export_list: "export_job_list",
+  // A simulation dataset is a scenario set.
+  simulation_dataset_list: "simulation_scenario_set_list",
+  simulation_dataset_get: "simulation_scenario_set_get",
+  simulation_dataset_create: "simulation_scenario_set_create",
+  simulation_dataset_delete: "simulation_scenario_set_delete",
   // Older names.
   list_logs: "span_list",
   get_log_detail: "span_get",

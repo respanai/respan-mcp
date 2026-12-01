@@ -126,7 +126,7 @@ names (`metrics_summary`, `org_switch`, `workspace_switch`, ...) stay callable
 through `lib/shared/tool-aliases.ts`.
 
 **Naming and description rules** (every new or renamed tool; existing names
-such as `simulation_run_history` stay until their area renames them with an alias; fix them in the
+stay until their area renames them with an alias; fix them in the
 backend's tool definitions, never in `lib/generated/backend-tools.json`):
 
 - Name: `<resource>_<verb>`, one verb per meaning: `list` (rows), `get` (one
@@ -161,10 +161,11 @@ returns the server's answer; the server validates, defaults and shapes. A
 tool's schema lists only the arguments its route sends. `dataset_eval_run`
 passes `is_scoring_behaviors` and `behavior_keys` through as the in-product
 agent does, so behavior scoring follows the backend's default unless the caller
-turns it off; a dataset version is scored by its `behavior_settings`. Red-team tools only read;
-simulation tools read runs and manage datasets and scenarios. Neither can start
-a run, suggestion tools are not served, and credential fields are stripped
-from every result.
+turns it off; a dataset version is scored by its `behavior_settings`. Red-team tools only read
+and cannot start a run. Simulation tools (`lib/simulations/tools.ts`) manage
+scenario sets and their scenarios and start runs; a run is a version of the
+set's scenarios dataset, read and compared with the `dataset_version_*` tools.
+Credential fields are stripped from every result.
 Settings deletes and revokes (`webhook_config_delete`, `limit_policy_delete`,
 `tag_delete`, `export_job_delete`, `integration_delete`, `integration_deactivate`,
 `api_key_customer_revoke`) take `user_confirmation`, the id the user typed (the
