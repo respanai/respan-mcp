@@ -6,6 +6,7 @@
 // are `const:` entries.
 
 import type { BackendRoute } from './backend-route.js';
+import { WORKSPACE_ROLE } from '../workspace/tools.js';
 
 // Resolved by the log list and summary views before ClickHouse; the project
 // comes from the credential.
@@ -175,9 +176,9 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   integration_list: { requests: [{ method: 'POST', path: '/api/integrations/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }] },
   integration_summary: { requests: [{ method: 'POST', path: '/api/integrations/summary/', body: ['filters'] }] },
   integration_update: { requests: [{ method: 'PATCH', path: '/api/integrations/{integration}/', body: ['is_managed', 'weight', 'title', 'available_models', 'excluded_models', 'is_optimized_routing', 'extra_kwargs'] }], destructive: true },
-  join_request_approve: { requests: [{ method: 'POST', path: '/api/join-requests/{join_request_id}/approve/', query: ['project', 'workspace'] }] },
-  join_request_deny: { requests: [{ method: 'POST', path: '/api/join-requests/{join_request_id}/deny/', query: ['project', 'workspace'] }] },
-  join_request_list: { requests: [{ method: 'GET', path: '/api/join-requests/', query: ['project', 'workspace', 'status', 'kind', 'page', 'page_size'] }] },
+  join_request_approve: { requests: [{ method: 'POST', path: '/api/join-requests/{join_request_id}/approve/', query: ['project', 'workspace'] }], requires: WORKSPACE_ROLE.joinReview },
+  join_request_deny: { requests: [{ method: 'POST', path: '/api/join-requests/{join_request_id}/deny/', query: ['project', 'workspace'] }], requires: WORKSPACE_ROLE.joinReview },
+  join_request_list: { requests: [{ method: 'GET', path: '/api/join-requests/', query: ['project', 'workspace', 'status', 'kind', 'page', 'page_size'] }], requires: WORKSPACE_ROLE.joinReview },
   limit_policy_get: { requests: [{ method: 'GET', path: '/api/limit-policies/{policy_id}/' }] },
   limit_policy_list: { requests: [{ method: 'GET', path: '/api/limit-policies/', query: ['sort_by', 'page', 'page_size'] }] },
   limit_policy_state_list: { requests: [{ method: 'POST', path: '/api/limit-policies/list/', query: ['sort_by', 'page', 'page_size'], body: ['filters'] }] },
@@ -294,19 +295,18 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   webhook_config_create: { requests: [{ method: 'POST', path: '/api/webhooks/', body: ['name', 'url', 'event_type', 'organization_key', 'active'] }] },
   webhook_config_get: { requests: [{ method: 'GET', path: '/api/webhooks/{webhook_id}/' }] },
   webhook_config_update: { requests: [{ method: 'PATCH', path: '/api/webhooks/{webhook_id}/', body: ['name', 'url', 'event_type', 'organization_key', 'active'] }] },
-  workspace_billing_breakdown_get: { requests: [{ method: 'GET', path: '/api/workspaces/{workspace}/billing/breakdown/', query: ['start_time', 'end_time'] }] },
-  workspace_billing_get: { requests: [{ method: 'GET', path: '/api/workspaces/{workspace}/billing/' }] },
-  workspace_credit_transaction_list: { requests: [{ method: 'GET', path: '/api/workspaces/{workspace}/credit-transactions/list/', query: ['page', 'page_size'] }] },
-  workspace_get: { requests: [{ method: 'GET', path: '/api/workspaces/{workspace}/' }] },
-  workspace_limit_get: { requests: [{ method: 'GET', path: '/api/workspaces/{workspace}/limits/' }] },
-  workspace_list: { requests: [{ method: 'POST', path: '/api/workspaces/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }] },
-  workspace_member_invite: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/members/', body: ['email', 'role', 'project_id'] }] },
-  workspace_member_list: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/members/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }] },
-  workspace_member_remove: { requests: [{ method: 'DELETE', path: '/api/workspaces/{workspace}/members/{workspace_member_id}/' }], destructive: true },
-  workspace_project_access_grant: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/project-access/', body: ['email', 'project_id', 'role'] }] },
-  workspace_project_access_revoke: { requests: [{ method: 'DELETE', path: '/api/workspaces/{workspace}/project-access/{role_id}/' }], destructive: true },
-  workspace_project_access_update: { requests: [{ method: 'PATCH', path: '/api/workspaces/{workspace}/project-access/{role_id}/', body: ['role'] }], destructive: true },
-  workspace_project_list: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/projects/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }] },
-  workspace_subscription_list: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/subscriptions/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }] },
-  workspace_update: { requests: [{ method: 'PATCH', path: '/api/workspaces/{workspace}/', body: ['name', 'logs_retention_period_in_days', 'is_mfa_required'] }], destructive: true },
+  workspace_billing_breakdown_get: { requests: [{ method: 'GET', path: '/api/workspaces/{workspace}/billing/breakdown/', query: ['start_time', 'end_time'] }], requires: WORKSPACE_ROLE.billing },
+  workspace_billing_get: { requests: [{ method: 'GET', path: '/api/workspaces/{workspace}/billing/' }], requires: WORKSPACE_ROLE.billing },
+  workspace_credit_transaction_list: { requests: [{ method: 'GET', path: '/api/workspaces/{workspace}/credit-transactions/list/', query: ['page', 'page_size'] }], requires: WORKSPACE_ROLE.billing },
+  workspace_get: { requests: [{ method: 'GET', path: '/api/workspaces/{workspace}/' }], requires: WORKSPACE_ROLE.member },
+  workspace_limit_get: { requests: [{ method: 'GET', path: '/api/workspaces/{workspace}/limits/' }], requires: WORKSPACE_ROLE.admin },
+  workspace_list: { requests: [{ method: 'POST', path: '/api/workspaces/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }], requires: WORKSPACE_ROLE.signIn },
+  workspace_member_invite: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/members/', body: ['email', 'role', 'project_id'] }], requires: WORKSPACE_ROLE.admin },
+  workspace_member_list: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/members/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }], requires: WORKSPACE_ROLE.admin },
+  workspace_member_remove: { requests: [{ method: 'DELETE', path: '/api/workspaces/{workspace}/members/{workspace_member_id}/' }], destructive: true, requires: WORKSPACE_ROLE.admin, confirm: 'workspace_member_id' },
+  workspace_project_access_grant: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/project-access/', body: ['email', 'project_id', 'role'] }], requires: WORKSPACE_ROLE.admin },
+  workspace_project_access_revoke: { requests: [{ method: 'DELETE', path: '/api/workspaces/{workspace}/project-access/{role_id}/' }], destructive: true, requires: WORKSPACE_ROLE.admin, confirm: 'role_id' },
+  workspace_project_access_update: { requests: [{ method: 'PATCH', path: '/api/workspaces/{workspace}/project-access/{role_id}/', body: ['role'] }], destructive: true, requires: WORKSPACE_ROLE.admin },
+  workspace_project_list: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/projects/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }], requires: WORKSPACE_ROLE.member },
+  workspace_subscription_list: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/subscriptions/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }], requires: WORKSPACE_ROLE.billing },
 };

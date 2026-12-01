@@ -34,7 +34,7 @@ export type BackendToolHandler = (
 ) => Promise<unknown>;
 
 /** Listed descriptions keep their first paragraph, cut to this many characters. */
-const DESCRIPTION_MAX_CHARS = 300;
+export const DESCRIPTION_MAX_CHARS = 300;
 /** Argument descriptions are cut to this many characters. */
 const ARGUMENT_DESCRIPTION_MAX_CHARS = 100;
 /** Arguments most tools share, described once in a few words. */

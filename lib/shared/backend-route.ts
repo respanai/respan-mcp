@@ -8,8 +8,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { AuthenticatedClient } from './client.js';
-import { rawFetch } from './client.js';
-import { BACKEND_TOOLS, registerBackendTool, type BackendToolContract } from './backend-tool.js';
+import { NEXT_STEP_PREFIX, rawFetch } from './client.js';
+import { BACKEND_TOOLS, DESCRIPTION_MAX_CHARS, registerBackendTool, type BackendToolContract } from './backend-tool.js';
 import { ADDITIVE_WRITE_TOOL, DESTRUCTIVE_TOOL } from './tool-policy.js';
 import { TOOL_ALIASES, resolveToolName } from './tool-aliases.js';
 import { READ_ONLY_WORKSPACE_TOOL, omitKeys, truncateStrings } from './tool-result.js';
@@ -62,6 +62,13 @@ export interface BackendRoute {
   confirm?: string;
   /** Refuse when the record at the request path is the API key this connection uses. */
   isRefusingOwnKey?: boolean;
+  /**
+   * Who may call the tool ("a workspace admin ..."): added after the
+   * description's first sentence, and to a 401 or 403 refusal.
+   */
+  requires?: string;
+  /** A next step for an HTTP status, in place of the generic one rawFetch adds. */
+  nextSteps?: Readonly<Record<number, string>>;
 }
 
 const SUMMARY_ONLY_PAGE_SIZE = 1;
@@ -72,6 +79,8 @@ const KEY_PREFIX_FIELD = 'prefix';
 const BEARER_PREFIX = 'Bearer ';
 
 const PLACEHOLDER = /\{([a-z0-9_]+)\}/g;
+/** rawFetch's error text for a refused credential. */
+const REFUSED_STATUS = /^40[13]\b/;
 const UNDASHED_ID = /^[0-9a-f]{32}$/i;
 const DASHED_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** rawFetch's error text for a 404. */
@@ -257,6 +266,43 @@ function alignSchema(node: unknown, published: ReadonlySet<string>): unknown {
   ]));
 }
 
+/**
+ * `description` with "Needs <requires>." after its first sentence, or before
+ * it when that would not fit, so the shortened description tools/list shows
+ * keeps it.
+ */
+export function withRequirement(description: string, requires: string | undefined): string {
+  if (!requires) return description;
+  const text = description.trim();
+  const needs = `Needs ${requires}.`;
+  const paragraphEnd = text.search(/\n\s*\n/);
+  const firstParagraph = paragraphEnd === -1 ? text : text.slice(0, paragraphEnd);
+  const end = firstParagraph.search(/[.!?](\s|$)/);
+  if (end === -1 || end + needs.length + 2 > DESCRIPTION_MAX_CHARS) return `${needs} ${text}`;
+  return `${text.slice(0, end + 1)} ${needs}${text.slice(end + 1)}`;
+}
+
+/** `error` with the route's own next step for its status, if it has one. */
+export function withRouteNextStep(error: unknown, nextSteps: BackendRoute['nextSteps']): unknown {
+  const status = (error as { status?: unknown } | null)?.status;
+  const step = typeof status === 'number' ? nextSteps?.[status] : undefined;
+  if (!step || !(error instanceof Error)) return error;
+  const index = error.message.indexOf(NEXT_STEP_PREFIX);
+  error.message = `${index === -1 ? error.message : error.message.slice(0, index)}${NEXT_STEP_PREFIX}${step}`;
+  return error;
+}
+
+/** A 401 or 403 refusal that also says who may call the tool, before its next step. */
+export function withRefusalRequirement(error: unknown, requires: string | undefined): unknown {
+  if (!requires || !(error instanceof Error) || !REFUSED_STATUS.test(error.message)) return error;
+  const index = error.message.indexOf(NEXT_STEP_PREFIX);
+  const head = index === -1 ? error.message : error.message.slice(0, index);
+  const tail = index === -1 ? '' : error.message.slice(index);
+  // In place, so the error keeps its `status` and leading status text.
+  error.message = `${head}\nThis tool needs ${requires}.${tail}`;
+  return error;
+}
+
 /** The catalog contract narrowed to the arguments this route sends. */
 function routedContract(name: string, route: BackendRoute, published: ReadonlySet<string>): BackendToolContract {
   const contract = route.contract ?? BACKEND_TOOLS.get(name);
@@ -265,7 +311,7 @@ function routedContract(name: string, route: BackendRoute, published: ReadonlySe
   const { properties = {}, required = [], ...schema } = contract.inputSchema;
   return {
     ...contract,
-    description: alignText(contract.description, published),
+    description: withRequirement(alignText(contract.description, published), route.requires),
     inputSchema: alignSchema({
       ...schema,
       properties: Object.fromEntries(Object.entries(properties).filter(([key]) => sent.has(key))),
@@ -298,7 +344,8 @@ export function registerRoutedTools(
       let data: unknown;
       try {
         data = await send(args);
-      } catch (error) {
+      } catch (caught) {
+        const error = withRefusalRequirement(withRouteNextStep(caught, route.nextSteps), route.requires);
         // A trace id is stored as it was sent, so the other form may be the one stored.
         const other = route.dashedId ? otherIdForm(args[route.dashedId]) : undefined;
         const isNotFound = error instanceof Error && error.message.startsWith(NOT_FOUND_PREFIX);

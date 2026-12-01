@@ -79,6 +79,8 @@ const TERM_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
   pricing: ['cost'],
   // Customer words for the backend's resource and action names.
   spend: ['cost'],
+  invoice: ['billing'],
+  charges: ['billing'],
   latency: ['metric'],
   rate: ['metric'],
   trend: ['timeseries', 'chart'],
