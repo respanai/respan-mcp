@@ -219,6 +219,7 @@ describe('typed confirmation on destructive and credit-spending tools', () => {
   // [tool, arguments without user_confirmation, the id the user types, the request it sends]
   const BY_ID: ReadonlyArray<readonly [string, Record<string, unknown>, string, { method: string; path: string }]> = [
     ['ab_test_stop', { ab_test_id: 'ab1' }, 'ab1', { method: 'PATCH', path: '/api/datasets/ab1/run/' }],
+    ['dataset_version_cancel', { dataset_id: 'v1' }, 'v1', { method: 'PATCH', path: '/api/datasets/v1/run/' }],
     ['automation_undeploy', { automation_id: 'w1' }, 'w1', { method: 'DELETE', path: '/api/workflows/w1/deployments/' }],
     ['evaluator_undeploy', { evaluator_id: 'w2' }, 'w2', { method: 'DELETE', path: '/api/workflows/w2/deployments/' }],
     ['monitor_undeploy', { monitor_id: 'w3' }, 'w3', { method: 'DELETE', path: '/api/workflows/w3/deployments/' }],
@@ -249,6 +250,21 @@ describe('typed confirmation on destructive and credit-spending tools', () => {
   ];
   const SPENDING = new Set(['dataset_eval_run', 'dataset_version_create', 'evaluator_run_now']);
 
+  it('mark every confirmed tool destructive, credit-spending runs included, so auto-approving clients still ask', async () => {
+    const { client } = await fixture();
+    try {
+      const names = [...BY_ID.map(([tool]) => tool), ...BY_NAME.map(([tool]) => tool)];
+      const found = await client.callTool({ name: 'tool_search', arguments: { keywords: `select:${names.join(',')}` } });
+      const listed = new Map((JSON.parse(text(found)).tools as Array<{ name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }>).map((tool) => [tool.name, tool]));
+      for (const name of names) {
+        const tool = listed.get(name);
+        expect(tool, name).toBeDefined();
+        expect(tool?.annotations?.destructiveHint, name).toBe(true);
+        expect(tool?.annotations?.readOnlyHint, name).toBe(false);
+      }
+    } finally { await client.close(); }
+  });
+
   it('refuse a call without the id typed back, or with another value, before any request', async () => {
     const { client, fetch } = await fixture();
     try {
@@ -277,17 +293,20 @@ describe('typed confirmation on destructive and credit-spending tools', () => {
 
   it('confirm a delete by the name it reads first, refusing the id', async () => {
     for (const [name, args, path] of BY_NAME) {
-      const record = { body: { id: 'x', name: 'Support triage' } };
-      const { client, call, fetch } = await fixture([record, record, { status: 204, body: {} }]);
+      const { client, call, fetch } = await fixture([{ body: { id: 'x', name: 'Support triage' } }]);
       try {
         const id = String(Object.values(args)[0]);
-        const refused = await client.callTool({ name, arguments: { ...args, user_confirmation: id } });
-        expect(refused.isError, name).toBe(true);
-        expect(text(refused), name).toContain('name');
-        expect(fetch, name).toHaveBeenCalledTimes(1);
+        for (const user_confirmation of [id, '', undefined]) {
+          const refused = await client.callTool({ name: 'tool_run', arguments: { name, arguments: { ...args, user_confirmation } } });
+          expect(refused.isError, `${name} ${user_confirmation}`).toBe(true);
+          expect(text(refused), name).toContain('user_confirmation');
+        }
+        // Only the id reached the record read; a missing or empty value is refused by the schema or before it.
+        const reads = fetch.mock.calls.length;
+        for (let i = 0; i < reads; i++) expect(call(i), name).toMatchObject({ method: 'GET', path });
         expect(call(0), name).toMatchObject({ method: 'GET', path });
         await client.callTool({ name, arguments: { ...args, user_confirmation: 'Support triage' } });
-        expect(call(2), name).toMatchObject({ method: 'DELETE', path });
+        expect(call(reads + 1), name).toMatchObject({ method: 'DELETE', path });
       } finally { await client.close(); }
     }
   });

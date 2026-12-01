@@ -16,7 +16,8 @@ const MODEL_PRICE_COLUMNS = ['input_cost', 'output_cost', 'input_price_unit', 'o
 
 // Destructive and credit-spending tools need user_confirmation typed by the
 // user (`confirm`): these descriptions say so up front, where the catalog's
-// text does not or names another value.
+// text does not or names another value. Credit-spending runs are also
+// `destructive`, so clients that auto-approve non-destructive writes still ask.
 const CONFIRM_REFUSAL = 'the server refuses a mismatch and changes nothing';
 const WORKFLOW_DELETE_DESCRIPTION = (kind: string, article: string, page: string) => `DESTRUCTIVE: delete ${article} ${kind} and ALL its versions for good. Any automations referencing it are invalidated. Ask the user to type the ${kind}'s exact name to confirm, and pass it as user_confirmation; the server reads the ${kind} first, and ${CONFIRM_REFUSAL}.
 
@@ -34,6 +35,9 @@ Returns accepted tracker states; dataset_eval_run_history shows progress.`;
 const DATASET_LOG_BULK_DELETE_DESCRIPTION = `DESTRUCTIVE: remove the listed rows (unique_ids, up to 1,000) from a dataset. Ask the user to type the dataset_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.
 
 Rows outside the list and the dataset itself stay. The removal runs in the background: accepted is not finished.`;
+const DATASET_VERSION_CANCEL_DESCRIPTION = `DESTRUCTIVE: stop a version's run in progress; it can't be resumed. Ask the user to type the dataset_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.
+
+Queued rows are dropped and finished rows are kept; a row already calling its model still finishes and may bill. On a sessions version (an A/B test) it stops sampling for good, as ab_test_stop does.`;
 const DATASET_VERSION_CREATE_DESCRIPTION = `COSTS CREDITS: run a prompt or model config over a trace dataset's rows as its next version. Every replayed row (sample_size rows, else all of them) is a call of the workflow's model, billed to the project like any LLM call. Call dataset_version_estimate first and tell the user the estimate, then ask them to type the dataset_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.
 
 Replays the rows with no tools and doesn't call the customer's endpoint. Accepted is not finished: read dataset_version_list for the run state.`;
@@ -125,7 +129,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   dataset_behavior_try: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/behaviors/try/', body: ['definition', 'row_id'] }] },
   dataset_create: { requests: [{ method: 'POST', path: '/api/datasets/', body: ['name', 'granularity', 'description', 'source_dataset_id', 'start_time', 'end_time', 'sampling', 'is_empty', 'initial_log_filters'] }] },
   dataset_delete: { requests: [{ method: 'DELETE', path: '/api/datasets/{dataset_id}/' }], destructive: true, confirm: 'record:name' },
-  dataset_eval_run: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/evals/runs/', body: ['is_scoring_behaviors', 'behavior_keys', 'evaluator_workflow_ids', 'unique_ids', 'experiment_id'] }], confirm: 'dataset_id', contract: catalogContract('dataset_eval_run', DATASET_EVAL_RUN_DESCRIPTION) },
+  dataset_eval_run: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/evals/runs/', body: ['is_scoring_behaviors', 'behavior_keys', 'evaluator_workflow_ids', 'unique_ids', 'experiment_id'] }], destructive: true, confirm: 'dataset_id', contract: catalogContract('dataset_eval_run', DATASET_EVAL_RUN_DESCRIPTION) },
   dataset_eval_run_history: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/evals/runs/' }] },
   dataset_get: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/' }] },
   dataset_list: { requests: [{ method: 'POST', path: '/api/datasets/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }] },
@@ -139,9 +143,9 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   dataset_log_summary: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/logs/summary/', body: ['filters'] }] },
   dataset_log_verdict_update: { requests: [{ method: 'PATCH', path: '/api/datasets/{dataset_id}/logs/{unique_id}/behaviors/{behavior_key}/', body: ['prob'] }] },
   dataset_log_update: { requests: [{ method: 'PATCH', path: '/api/datasets/{dataset_id}/logs/{unique_id}/', body: ['input', 'output', 'expected_output', 'metadata', 'metrics', 'variables'] }] },
-  dataset_version_cancel: { requests: [{ method: 'PATCH', path: '/api/datasets/{dataset_id}/run/', body: ['const:status=stopped'] }], destructive: true },
+  dataset_version_cancel: { requests: [{ method: 'PATCH', path: '/api/datasets/{dataset_id}/run/', body: ['const:status=stopped'] }], destructive: true, confirm: 'dataset_id', contract: catalogContract('dataset_version_cancel', DATASET_VERSION_CANCEL_DESCRIPTION) },
   dataset_version_comparison_get: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/versions/comparison/', query: ['version_ids', 'baseline_version_id', 'row_filter', 'sort', 'page', 'page_size'] }], summaryOnly: 'is_summary_only' },
-  dataset_version_create: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/versions/', body: ['workflow', 'name', 'behavior_settings', 'sample_size'] }], confirm: 'dataset_id', contract: catalogContract('dataset_version_create', DATASET_VERSION_CREATE_DESCRIPTION) },
+  dataset_version_create: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/versions/', body: ['workflow', 'name', 'behavior_settings', 'sample_size'] }], destructive: true, confirm: 'dataset_id', contract: catalogContract('dataset_version_create', DATASET_VERSION_CREATE_DESCRIPTION) },
   dataset_version_estimate: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/versions/estimate/', query: ['models', 'sample_size'] }] },
   dataset_version_get: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/versions/{version_id}/' }] },
   dataset_version_list: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/versions/', query: ['page', 'page_size'] }] },
@@ -164,7 +168,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   evaluator_list: { requests: [{ method: 'POST', path: '/api/workflows/list/', query: ['page', 'page_size', 'sort_by', 'group_by', 'const:type=evaluators'], body: ['filters'] }] },
   evaluator_run_history: { requests: [{ method: 'GET', path: '/clickhouse/workflows/{evaluator_id}/runs/list', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'limit', 'offset'] }] },
   // The catalog confirms by name, but the run's path has no record to read it from: the id is typed instead.
-  evaluator_run_now: { requests: [{ method: 'POST', path: '/api/workflow-runs/', body: ['evaluator_id', 'payload', 'event_type'] }], renames: { evaluator_id: 'workflow_id' }, confirm: 'evaluator_id', contract: catalogContract('evaluator_run_now', EVALUATOR_RUN_NOW_DESCRIPTION, { user_confirmation: { type: 'string', description: 'The evaluator_id the user typed to confirm spending credits.' } }) },
+  evaluator_run_now: { requests: [{ method: 'POST', path: '/api/workflow-runs/', body: ['evaluator_id', 'payload', 'event_type'] }], renames: { evaluator_id: 'workflow_id' }, destructive: true, confirm: 'evaluator_id', contract: catalogContract('evaluator_run_now', EVALUATOR_RUN_NOW_DESCRIPTION, { user_confirmation: { type: 'string', description: 'The evaluator_id the user typed to confirm spending credits.' } }) },
   evaluator_run_timeseries: { requests: [{ method: 'GET', path: '/clickhouse/workflows/{evaluator_id}/runs/summary', query: ['start_time', 'end_time', 'summary_type', 'date', 'timezone_offset', 'time_tick', 'version_id'] }] },
   evaluator_undeploy: { requests: [{ method: 'DELETE', path: '/api/workflows/{evaluator_id}/deployments/' }], destructive: true, confirm: 'evaluator_id', contract: catalogContract('evaluator_undeploy', WORKFLOW_UNDEPLOY_DESCRIPTION('evaluator', 'an')) },
   evaluator_version_list: { requests: [{ method: 'GET', path: '/api/workflows/{evaluator_id}/versions/', query: ['page', 'page_size', 'sort_by'] }] },
