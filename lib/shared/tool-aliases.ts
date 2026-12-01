@@ -46,6 +46,13 @@ export const TOOL_ALIASES: Readonly<Record<string, string>> = {
   log_count: "span_count",
   log_score_list: "span_score_list",
   log_filter_schema_get: "span_filter_schema_get",
+  // Project settings: one tool per action (same endpoints).
+  limit_policy_config_get: "limit_policy_get",
+  limit_policy_config_create: "limit_policy_create",
+  limit_policy_config_update: "limit_policy_update",
+  limit_policy_config_delete: "limit_policy_delete",
+  webhook_list: "webhook_config_list",
+  export_list: "export_job_list",
   // Older names.
   list_logs: "span_list",
   get_log_detail: "span_get",
@@ -88,6 +95,7 @@ export const ARGUMENT_ALIASES: Readonly<Record<string, Readonly<Record<string, s
   span_score_list: { log_id: "span_id" },
   score_create: { log_id: "span_id" },
   session_get: { session_id: "session_identifier", thread_identifier: "session_identifier", thread_id: "session_identifier" },
+  webhook_config_list: { is_active: "active" },
 };
 
 /** The deprecated argument names `args` uses for `tool` (a current name). */

@@ -54,10 +54,22 @@ export interface BackendRoute {
   dashedId?: string;
   /** The tool's own contract, for a tool the backend catalog does not define. */
   contract?: BackendToolContract;
+  /**
+   * What `user_confirmation` must equal before the request is sent: an
+   * argument (the selected id), or `record:<field>` of the record the request
+   * path reads with GET first (its name). Never sent.
+   */
+  confirm?: string;
+  /** Refuse when the record at the request path is the API key this connection uses. */
+  isRefusingOwnKey?: boolean;
 }
 
 const SUMMARY_ONLY_PAGE_SIZE = 1;
 const RESULTS_KEY = 'results';
+export const CONFIRMATION_ARG = 'user_confirmation';
+const RECORD_PREFIX = 'record:';
+const KEY_PREFIX_FIELD = 'prefix';
+const BEARER_PREFIX = 'Bearer ';
 
 const PLACEHOLDER = /\{([a-z0-9_]+)\}/g;
 const UNDASHED_ID = /^[0-9a-f]{32}$/i;
@@ -120,7 +132,36 @@ export function forwardedArgs(route: BackendRoute): Set<string> {
   if (route.spread) keys.add(route.spread);
   if (route.preview) keys.add(route.preview);
   if (route.summaryOnly) keys.add(route.summaryOnly);
+  if (route.confirm) keys.add(CONFIRMATION_ARG);
   return keys;
+}
+
+/**
+ * Checks `user_confirmation` against what the route's `confirm` names, and
+ * refuses to revoke the caller's own key, before a destructive request is sent.
+ */
+async function assertConfirmed(client: AuthenticatedClient, route: BackendRoute, args: Record<string, unknown>, path: string): Promise<void> {
+  const needsRecord = route.confirm?.startsWith(RECORD_PREFIX) || route.isRefusingOwnKey;
+  const record = needsRecord
+    ? (await rawFetch(client, path, { method: 'GET' }) ?? {}) as Record<string, unknown>
+    : {};
+  if (route.isRefusingOwnKey) {
+    const keyPrefix = record[KEY_PREFIX_FIELD];
+    const token = client.auth.startsWith(BEARER_PREFIX) ? client.auth.slice(BEARER_PREFIX.length) : '';
+    if (typeof keyPrefix === 'string' && keyPrefix && token.startsWith(keyPrefix)) {
+      throw new Error('This is the API key this connection uses: revoking it would cut this session off. Nothing was revoked. '
+        + 'Connect with another key first, or revoke it in Settings > API keys.');
+    }
+  }
+  if (!route.confirm) return;
+  const expected = route.confirm.startsWith(RECORD_PREFIX)
+    ? record[route.confirm.slice(RECORD_PREFIX.length)]
+    : args[route.confirm];
+  const given = args[CONFIRMATION_ARG];
+  if (!isPresent(expected) || String(expected) === '' || String(given ?? '') !== String(expected)) {
+    const what = route.confirm.startsWith(RECORD_PREFIX) ? `its exact ${route.confirm.slice(RECORD_PREFIX.length)}` : `the exact ${route.confirm}`;
+    throw new Error(`Nothing was changed. Ask the user to confirm by typing ${what}, then pass it as ${CONFIRMATION_ARG}.`);
+  }
 }
 
 /** The request `args` select, as the backend executor would send it. */
@@ -253,6 +294,7 @@ export function registerRoutedTools(
         const { method, path, query, body } = buildRequest(route, sent);
         return rawFetch(c, path, { method, query, body });
       };
+      if (route.confirm || route.isRefusingOwnKey) await assertConfirmed(c, route, args, buildRequest(route, args).path);
       let data: unknown;
       try {
         data = await send(args);

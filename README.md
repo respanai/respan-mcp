@@ -9,7 +9,7 @@ Model Context Protocol (MCP) server for [Respan](https://respan.ai) - access log
 - **Monitors** - Manage alerts, versions, deployment, and delivery history
 - **Prompts** - Edit, test (`prompt_run`, billed like any request), deploy and roll back prompt versions
 - **Datasets and evaluators** - Build datasets from logs, replay them as versions and compare scores, test graders; Experiments are legacy and read-only
-- **Project settings** - API keys, caches, exports, webhooks, tags, saved views and limits
+- **Project settings** - API keys (including read-only keys), caches, exports, webhooks, tags, saved views, limits and log retention (read only)
 - **Tool search** - Everyday tools are listed; `tool_search` and `tool_run` reach the rest
 
 ---
@@ -165,6 +165,11 @@ turns it off; a dataset version is scored by its `behavior_settings`. Red-team t
 simulation tools read runs and manage datasets and scenarios. Neither can start
 a run, suggestion tools are not served, and credential fields are stripped
 from every result.
+Settings deletes and revokes (`webhook_config_delete`, `limit_policy_delete`,
+`tag_delete`, `export_job_delete`, `integration_delete`, `integration_deactivate`,
+`api_key_customer_revoke`) take `user_confirmation`, the id the user typed (the
+name for keys and integrations), and refuse a mismatch before any request;
+`api_key_customer_revoke` also refuses the key the connection itself uses.
 
 **Read-only connections** (OAuth without "Also allow changes", or
 `/mcp/readonly`) see only tools annotated read-only; `tool_run` refuses the rest
