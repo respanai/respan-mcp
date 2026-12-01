@@ -228,6 +228,16 @@ describe('trace_get id forms', () => {
     } finally { await client.close(); }
   });
 
+  it('reports the id the caller sent when neither form is found', async () => {
+    const { client, fetch } = await fixture([{ status: 404, body: { detail: 'first' } }, { status: 404, body: { detail: 'second' } }]);
+    try {
+      const result = await client.callTool({ name: 'trace_get', arguments: { trace_id: hex } });
+      expect(result.isError).toBe(true);
+      expect(text(result)).toContain('first');
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally { await client.close(); }
+  });
+
   it('does not retry an id that has no other form, or another error', async () => {
     const { client, fetch } = await fixture([{ status: 404, body: { detail: 'Not found.' } }]);
     try {

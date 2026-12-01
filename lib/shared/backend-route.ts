@@ -259,7 +259,10 @@ export function registerRoutedTools(
         const other = route.dashedId ? otherIdForm(args[route.dashedId]) : undefined;
         const isNotFound = error instanceof Error && error.message.startsWith(NOT_FOUND_PREFIX);
         if (!other || !isNotFound) throw error;
-        data = await send({ ...args, [route.dashedId!]: other });
+        // Neither form found: the error names the id the caller sent.
+        data = await send({ ...args, [route.dashedId!]: other }).catch((retryError: unknown) => {
+          throw retryError instanceof Error && retryError.message.startsWith(NOT_FOUND_PREFIX) ? error : retryError;
+        });
       }
       const isSummaryOnly = route.summaryOnly !== undefined && args[route.summaryOnly] === true;
       const summarized = isSummaryOnly && data && typeof data === 'object' && !Array.isArray(data)
