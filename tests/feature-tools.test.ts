@@ -3,6 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../lib/shared/mcp-handler.js';
 import { fitFilterSchema } from '../lib/production/filter-schema.js';
+import { fitQueryResult } from '../lib/production/query.js';
 import type { AuthenticatedClient } from '../lib/shared/client.js';
 
 async function fixture(responses: Array<{ status?: number; body: unknown }> = [{ body: {} }]) {
@@ -268,5 +269,18 @@ describe('query tools', () => {
       await client.callTool({ name: 'query_schema_get', arguments: {} });
       expect(call()).toMatchObject({ method: 'GET', path: '/api/query/schema/' });
     } finally { await client.close(); }
+  });
+});
+
+describe('fitQueryResult', () => {
+  it('shortens row values but keeps next_cursor and sql whole', () => {
+    const cursor = 'c'.repeat(600);
+    const sql = 's'.repeat(600);
+    const rows = Array.from({ length: 1000 }, (_, i) => [`row-${i}`, 'x'.repeat(300)]);
+    const fitted = JSON.parse(fitQueryResult({ columns: [], rows, next_cursor: cursor, sql }));
+    expect(fitted.next_cursor).toBe(cursor);
+    expect(fitted.sql).toBe(sql);
+    expect(fitted.rows).toHaveLength(1000);
+    expect(fitted.rows[0][1].length).toBeLessThan(300);
   });
 });

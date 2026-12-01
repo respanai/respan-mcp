@@ -8,7 +8,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AuthenticatedClient } from "../shared/client.js";
 import { rawFetch, requireClient } from "../shared/client.js";
-import { READ_ONLY_WORKSPACE_TOOL, budgetedJson, textResult } from "../shared/tool-result.js";
+import { READ_ONLY_WORKSPACE_TOOL, budgetedJson, textResult, truncateStrings } from "../shared/tool-result.js";
 
 const QUERY_PATH = "/api/query/";
 const QUERY_SCHEMA_PATH = "/api/query/schema/";
@@ -31,6 +31,23 @@ const workspaceArgs = {
   is_workspace_level: z.boolean().optional().describe("With workspace: query every project of that workspace (OAuth)."),
   workspace: z.string().optional().describe("Workspace UUID (unique_company_organization_id)."),
 };
+
+/**
+ * The result in the budget, shortening only the row values: next_cursor and
+ * the SQL must come back whole, or the next page cannot be fetched.
+ */
+export function fitQueryResult(result: unknown): string {
+  if (!result || typeof result !== "object" || !Array.isArray((result as { rows?: unknown }).rows)) {
+    return budgetedJson(result, QUERY_BUDGET);
+  }
+  const { rows, ...rest } = result as { rows: unknown[] } & Record<string, unknown>;
+  let text = JSON.stringify(result);
+  for (const cap of QUERY_BUDGET.stringCaps) {
+    if (text.length <= QUERY_BUDGET.maxChars) break;
+    text = JSON.stringify({ ...rest, rows: truncateStrings(rows, cap) });
+  }
+  return text;
+}
 
 export function registerQueryTools(server: McpServer, client: AuthenticatedClient | null) {
   server.registerTool(
@@ -56,7 +73,7 @@ export function registerQueryTools(server: McpServer, client: AuthenticatedClien
         query: { is_workspace_level, workspace },
         body,
       });
-      return textResult(budgetedJson(result, QUERY_BUDGET));
+      return textResult(fitQueryResult(result));
     },
   );
 
