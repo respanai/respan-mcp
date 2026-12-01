@@ -1,17 +1,17 @@
 {
   "mcp": {
-    "tools_list_chars": 21140,
+    "tools_list_chars": 21159,
     "tool_names": [
       "behavior_summary",
       "error_group_list",
-      "log_get",
-      "log_list",
-      "log_summary",
       "metric_summary",
       "metric_timeseries",
       "project_list",
       "project_switch",
       "prompt_list",
+      "span_get",
+      "span_list",
+      "span_summary",
       "tool_run",
       "tool_search",
       "trace_get",

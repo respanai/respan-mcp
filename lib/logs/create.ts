@@ -43,9 +43,9 @@ const LOG_CREATE_DESCRIPTION = `Send one labeled sample log to this project and 
 
 It goes through the same logging API as the SDKs. The sample has model "respan-sample", cost 0 and metadata ${SAMPLE_METADATA_KEY}="${SAMPLE_METADATA_VALUE}" (filter on that to hide it). It counts as one log in usage, like any log, and logs cannot be deleted, so send it once rather than in a loop.
 
-To check that the user's own app is sending data, use log_list over the last few minutes (start_time and end_time) instead.
+To check that the user's own app is sending data, use span_list over the last few minutes (start_time and end_time) instead.
 
-Returns span_id (the log's id), is_stored (true once the log can be read back, usually within a few seconds; the tool waits up to ${POLL_TIMEOUT_MS / 1000}s) and waited_seconds. Pass span_id to log_get to see the stored log.`;
+Returns span_id (the log's id), is_stored (true once the log can be read back, usually within a few seconds; the tool waits up to ${POLL_TIMEOUT_MS / 1000}s) and waited_seconds. Pass span_id to span_get to see the stored log.`;
 
 function errorStatus(error: unknown): number | undefined {
   return (error as { status?: number } | null)?.status;
@@ -88,7 +88,7 @@ export function registerLogCreateTool(server: McpServer, client: AuthenticatedCl
         span_id: logId,
         is_stored: isStored,
         waited_seconds: Math.round((Date.now() - startedAt) / 1000),
-        ...(isStored ? {} : { next_step: `Not readable yet. Ingestion can lag under load: call log_get with span_id in a minute.` }),
+        ...(isStored ? {} : { next_step: `Not readable yet. Ingestion can lag under load: call span_get with span_id in a minute.` }),
       }, null, 2));
     },
   );

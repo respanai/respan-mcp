@@ -10,13 +10,14 @@ import { PUBLIC_TOOL_NAMES, registerRoutedTools } from './backend-route.js';
 import { BACKEND_ROUTES } from './backend-routes.js';
 import { registerProjectTools } from '../account/projects.js';
 import { registerFilterSchemaTools } from '../production/filter-schema.js';
+import { registerQueryTools } from '../production/query.js';
 import { registerAbTestSummary } from '../ab-tests/summary.js';
 import { registerPromptTools } from '../prompts/tools.js';
 import { ERROR_ROUTES } from '../errors/tools.js';
 import { registerLogCreateTool } from '../logs/create.js';
 
 /** Tools registered outside the route table, and the index's own tools. */
-const UNROUTED_TOOL_NAMES = ['ab_test_summary', 'log_filter_schema_get', 'prompt_run', 'prompt_deploy', 'prompt_version_update', 'prompt_list', 'log_create', 'project_list', 'project_switch', 'tool_search', 'tool_run'];
+const UNROUTED_TOOL_NAMES = ['ab_test_summary', 'span_filter_schema_get', 'query_run', 'query_schema_get', 'prompt_run', 'prompt_deploy', 'prompt_version_update', 'prompt_list', 'log_create', 'project_list', 'project_switch', 'tool_search', 'tool_run'];
 
 /** Every name this server can serve; tool descriptions may only point at these. */
 export const PUBLISHED_TOOL_NAMES: ReadonlySet<string> = new Set([
@@ -29,6 +30,7 @@ export function registerRespanTools(server: McpServer, client: AuthenticatedClie
   registerRoutedTools(server, client, BACKEND_ROUTES, PUBLISHED_TOOL_NAMES);
   registerRoutedTools(server, client, ERROR_ROUTES, PUBLISHED_TOOL_NAMES);
   registerFilterSchemaTools(server, client);
+  registerQueryTools(server, client);
   registerProjectTools(server, client);
   registerAbTestSummary(server, client);
   registerPromptTools(server, client);

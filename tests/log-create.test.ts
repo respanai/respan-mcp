@@ -66,7 +66,7 @@ describe('log_create', () => {
     try {
       const { payload } = await runTool(client);
       expect(payload.is_stored).toBe(false);
-      expect(payload.next_step).toContain('log_get');
+      expect(payload.next_step).toContain('span_get');
     } finally {
       await client.close();
     }

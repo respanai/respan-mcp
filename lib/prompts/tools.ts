@@ -60,7 +60,7 @@ version picks what runs: a version number (drafts included, so an edit can be tr
 
 variables fill the {{name}} placeholders. Any you leave out take the version's saved values, as the Playground does.
 
-Returns prompt_id, version (the number that ran), variables (as sent), output (the answer text), tool_calls, finish_reason, model, usage (tokens) and log_id; pass log_id to log_get for cost and latency.`;
+Returns prompt_id, version (the number that ran), variables (as sent), output (the answer text), tool_calls, finish_reason, model, usage (tokens) and log_id; pass log_id as span_id to span_get for cost and latency.`;
 
 /** The version the call runs, read the way the gateway picks it, or an error text. */
 async function versionToRun(client: AuthenticatedClient, promptId: string, version: number | string | undefined): Promise<Json | string> {

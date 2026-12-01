@@ -24,7 +24,7 @@ const INCIDENT_GET_DESCRIPTION = `Get ONE incident by id, with what caused it an
 
 RETURNS: incident (the incident_list fields: title, environment, fault_domain, started_at, ended_at, state, severity, peak_error_rate, baseline_error_rate, error_count, request_count, ...); contributors.items, the error groups behind it ranked by occurrences in the incident window, each with fingerprint, title, error_code, provider, model, endpoint, status, occurrence_count, percentage, first_seen_at, last_seen_at and drilldown_filters (the window and environment to pass on); affected, the providers, models, endpoints and customers hit, each value with its count, percentage, first and last seen; occurrence_preview, recent failed logs, each with unique_id; data_status (is_partial while data is still arriving).
 
-Next: error_group_get with a contributor's fingerprint and its drilldown_filters for that group's occurrences; log_get with an occurrence's unique_id as span_id for the full request and error; log_list with filters {"error_fingerprint": {"operator": "", "value": "<fingerprint>"}} for every log of a group.`;
+Next: error_group_get with a contributor's fingerprint and its drilldown_filters for that group's occurrences; span_get with an occurrence's unique_id as span_id for the full request and error; span_list with filters {"error_fingerprint": {"operator": "", "value": "<fingerprint>"}} for every log of a group.`;
 
 const ERROR_TIMESERIES_DESCRIPTION = `Count failed requests over time, one series per value of group_by: the error trend chart on the Errors page. Use for "when did this start", "is it getting worse", "since when", or errors per day, model, provider or customer.
 
@@ -32,7 +32,7 @@ group_by="issue" gives one series per error group: series is the group's fingerp
 
 RETURNS: granularity, group_by and series: rows of {bucket (start of the time bucket, UTC), series (the group_by value), count}, oldest first. Buckets with no errors are left out. Counts are failed requests in the time window (default: the last 7 days). For one group's first and last seen, error_group_get returns first_seen and last_seen.
 
-Next: the logs behind a bucket are log_list with that bucket's start_time and end_time and filters {"error_fingerprint": {"operator": "", "value": "<fingerprint>"}}; log_get with a row's unique_id as span_id shows one in full.`;
+Next: the logs behind a bucket are span_list with that bucket's start_time and end_time and filters {"error_fingerprint": {"operator": "", "value": "<fingerprint>"}}; span_get with a row's unique_id as span_id shows one in full.`;
 
 export const ERROR_ROUTES: Readonly<Record<string, BackendRoute>> = {
   incident_get: {

@@ -67,7 +67,7 @@ export function applyToolPolicy(server: McpServer): void {
  * Copies each registered tool's title into `annotations.title`. Claude's
  * connector directory reads the title from the annotations and flags a tool
  * without one, while `registerTool` keeps it at the top level. A tool with no
- * title at all gets one from its name, so `log_list` becomes "Log list". Call
+ * title at all gets one from its name, so `span_list` becomes "Span list". Call
  * it after every tool is registered.
  */
 export function addAnnotationTitles(server: McpServer): void {

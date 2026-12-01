@@ -3,6 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../lib/shared/mcp-handler.js';
 import { fitFilterSchema } from '../lib/production/filter-schema.js';
+import { fitQueryResult } from '../lib/production/query.js';
 import type { AuthenticatedClient } from '../lib/shared/client.js';
 
 async function fixture(responses: Array<{ status?: number; body: unknown }> = [{ body: {} }]) {
@@ -87,12 +88,12 @@ describe('pii and custom guardrail tools', () => {
   });
 });
 
-describe('log_filter_schema_get', () => {
+describe('span_filter_schema_get', () => {
   it('reads the backend filter schema with a GET and passes the environment', async () => {
     const schema = { filters: [{ metric: 'latency', percentiles: { p90: 4.4 } }], operators: {}, measurements: { is_measured: true } };
     const { client, call } = await fixture([{ body: schema }]);
     try {
-      const result = await client.callTool({ name: 'log_filter_schema_get', arguments: { environment: 'prod' } });
+      const result = await client.callTool({ name: 'span_filter_schema_get', arguments: { environment: 'prod' } });
       expect(call()).toEqual({ path: '/api/request-logs/filter-schema/', method: 'GET', query: { environment: 'prod' }, body: undefined });
       expect(JSON.parse(text(result))).toEqual(schema);
     } finally { await client.close(); }
@@ -101,7 +102,7 @@ describe('log_filter_schema_get', () => {
   it('says the backend lacks the endpoint when it answers 404', async () => {
     const { client } = await fixture([{ status: 404, body: { detail: 'Not found.' } }]);
     try {
-      const result = await client.callTool({ name: 'log_filter_schema_get', arguments: {} });
+      const result = await client.callTool({ name: 'span_filter_schema_get', arguments: {} });
       expect(result.isError).toBe(true);
       expect(text(result)).toContain('not available on this Respan backend');
     } finally { await client.close(); }
@@ -117,7 +118,7 @@ describe('log_filter_schema_get', () => {
     }));
     const { client } = await fixture([{ body: { filters: [status, ...metadata], operators: {}, measurements: { is_measured: true } } }]);
     try {
-      const result = await client.callTool({ name: 'log_filter_schema_get', arguments: {} });
+      const result = await client.callTool({ name: 'span_filter_schema_get', arguments: {} });
       const body = JSON.parse(text(result));
       expect(text(result).length).toBeLessThanOrEqual(40_000);
       expect(body.filters).toHaveLength(101);
@@ -145,7 +146,7 @@ describe('log_filter_schema_get', () => {
   it('still reports other backend errors', async () => {
     const { client } = await fixture([{ status: 403, body: 'denied' }]);
     try {
-      const result = await client.callTool({ name: 'log_filter_schema_get', arguments: {} });
+      const result = await client.callTool({ name: 'span_filter_schema_get', arguments: {} });
       expect(result.isError).toBe(true);
       expect(text(result)).toMatch(/403/);
     } finally { await client.close(); }
@@ -214,6 +215,76 @@ describe('ab_test tools', () => {
   });
 });
 
+describe('trace_get id forms', () => {
+  const hex = 'fe77889a755a96c85410be6d6b8ef526';
+  const dashed = 'fe77889a-755a-96c8-5410-be6d6b8ef526';
+
+  it('retries a 404 with the other form of the id', async () => {
+    const { client, call } = await fixture([{ status: 404, body: { detail: 'Not found.' } }, { body: { trace_unique_id: hex } }]);
+    try {
+      const result = await client.callTool({ name: 'trace_get', arguments: { trace_id: dashed } });
+      expect(result.isError).toBeFalsy();
+      expect(call(0).path).toBe(`/api/traces/${dashed}/`);
+      expect(call(1).path).toBe(`/api/traces/${hex}/`);
+    } finally { await client.close(); }
+  });
+
+  it('reports the id the caller sent when neither form is found', async () => {
+    const { client, fetch } = await fixture([{ status: 404, body: { detail: 'first' } }, { status: 404, body: { detail: 'second' } }]);
+    try {
+      const result = await client.callTool({ name: 'trace_get', arguments: { trace_id: hex } });
+      expect(result.isError).toBe(true);
+      expect(text(result)).toContain('first');
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally { await client.close(); }
+  });
+
+  it('does not retry an id that has no other form, or another error', async () => {
+    const { client, fetch } = await fixture([{ status: 404, body: { detail: 'Not found.' } }]);
+    try {
+      expect((await client.callTool({ name: 'trace_get', arguments: { trace_id: 'gwreq_1' } })).isError).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally { await client.close(); }
+    const forbidden = await fixture([{ status: 403, body: { detail: 'No.' } }]);
+    try {
+      expect((await forbidden.client.callTool({ name: 'trace_get', arguments: { trace_id: hex } })).isError).toBe(true);
+      expect(forbidden.fetch).toHaveBeenCalledTimes(1);
+    } finally { await forbidden.client.close(); }
+  });
+});
+
+describe('query tools', () => {
+  it('query_run posts the query and its window; the workspace goes in the URL', async () => {
+    const { client, call } = await fixture([{ body: { columns: [], rows: [], next_cursor: null } }]);
+    try {
+      const query = 'SELECT model, count() AS n FROM spans GROUP BY model';
+      await client.callTool({ name: 'query_run', arguments: { query, ...window, page_size: 10, is_workspace_level: true, workspace: 'w1' } });
+      expect(call()).toEqual({ method: 'POST', path: '/api/query/', query: { is_workspace_level: 'true', workspace: 'w1' }, body: { query, ...window, page_size: 10 } });
+    } finally { await client.close(); }
+  });
+
+  it('query_schema_get reads the schema', async () => {
+    const { client, call } = await fixture([{ body: { entities: [] } }]);
+    try {
+      await client.callTool({ name: 'query_schema_get', arguments: {} });
+      expect(call()).toMatchObject({ method: 'GET', path: '/api/query/schema/' });
+    } finally { await client.close(); }
+  });
+});
+
+describe('fitQueryResult', () => {
+  it('shortens row values but keeps next_cursor and sql whole', () => {
+    const cursor = 'c'.repeat(600);
+    const sql = 's'.repeat(600);
+    const rows = Array.from({ length: 1000 }, (_, i) => [`row-${i}`, 'x'.repeat(300)]);
+    const fitted = JSON.parse(fitQueryResult({ columns: [], rows, next_cursor: cursor, sql }));
+    expect(fitted.next_cursor).toBe(cursor);
+    expect(fitted.sql).toBe(sql);
+    expect(fitted.rows).toHaveLength(1000);
+    expect(fitted.rows[0][1].length).toBeLessThan(300);
+  });
+});
+
 describe('incident and error trend tools', () => {
   it('reads one incident and drops the dashboard paths', async () => {
     const detail = {
@@ -249,7 +320,7 @@ describe('incident and error trend tools', () => {
       expect(tools.map((tool) => tool.name).sort()).toEqual(['error_group_timeseries', 'incident_get']);
       for (const tool of tools) {
         expect(tool.annotations?.readOnlyHint, tool.name).toBe(true);
-        expect(tool.description, tool.name).toContain('log_get');
+        expect(tool.description, tool.name).toContain('span_get');
       }
     } finally { await client.close(); }
   });

@@ -87,7 +87,7 @@ describe('/mcp/readonly with an API key', () => {
   it('lists only read-only tools', async () => {
     setSessionStoreForTests(new InMemorySessionStore());
     const names = await toolNames(readOnlyHandler, API_KEY);
-    expect(names).toContain('log_list');
+    expect(names).toContain('span_list');
     expect(names).toContain('trace_get');
     for (const write of ['prompt_deploy', 'prompt_create', 'monitor_delete', 'custom_behavior_delete', 'workspace_switch']) {
       expect(names, write).not.toContain(write);
@@ -132,7 +132,7 @@ describe('/mcp/readonly with an API key', () => {
   it('filters the enterprise read-only URL too', async () => {
     setSessionStoreForTests(new InMemorySessionStore());
     const names = await toolNames(enterpriseReadOnlyHandler, API_KEY, '/mcp/enterprise/readonly');
-    expect(names).toContain('log_list');
+    expect(names).toContain('span_list');
     expect(names).not.toContain('prompt_deploy');
   });
 
@@ -184,7 +184,7 @@ describe('/mcp/readonly with OAuth', () => {
     const full = createMcpHandler('https://api.respan.ai', '/.well-known/oauth-protected-resource', 'platform');
     expect(await toolNames(readOnlyHandler, pair.access_token)).not.toContain('prompt_deploy');
     const onFullUrl = await toolNames(full, pair.access_token, '/mcp');
-    expect(onFullUrl).toContain('log_list');
+    expect(onFullUrl).toContain('span_list');
     expect(onFullUrl).not.toContain('prompt_deploy');
   });
 

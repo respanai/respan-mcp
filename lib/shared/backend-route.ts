@@ -50,6 +50,8 @@ export interface BackendRoute {
   preview?: string;
   /** A boolean argument, never sent: when true, ask for one row and drop `results`, keeping the totals. */
   summaryOnly?: string;
+  /** A path argument retried in its other form, with or without UUID dashes, when the backend answers 404. */
+  dashedId?: string;
   /** The tool's own contract, for a tool the backend catalog does not define. */
   contract?: BackendToolContract;
 }
@@ -58,11 +60,37 @@ const SUMMARY_ONLY_PAGE_SIZE = 1;
 const RESULTS_KEY = 'results';
 
 const PLACEHOLDER = /\{([a-z0-9_]+)\}/g;
+const UNDASHED_ID = /^[0-9a-f]{32}$/i;
+const DASHED_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** rawFetch's error text for a 404. */
+const NOT_FOUND_PREFIX = '404 ';
 
-/** Backend tools still named for organizations; the product calls them projects. */
+/**
+ * The same 128-bit id written the other way: OpenTelemetry writes a trace id
+ * as 32 hex characters, a UUID adds four dashes. Undefined for any other id.
+ */
+export function otherIdForm(id: unknown): string | undefined {
+  if (typeof id !== 'string') return undefined;
+  if (UNDASHED_ID.test(id)) return `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}`;
+  if (DASHED_ID.test(id)) return id.replaceAll('-', '');
+  return undefined;
+}
+
+/**
+ * Backend tools shown under the product's names: an organization is a project,
+ * a thread is a session, and a log is a span.
+ */
 export const PUBLIC_TOOL_NAMES: Readonly<Record<string, string>> = {
   org_get: 'project_get',
   org_member_list: 'project_member_list',
+  thread_list: 'session_list',
+  thread_get: 'session_get',
+  thread_summary: 'session_summary',
+  log_list: 'span_list',
+  log_get: 'span_get',
+  log_summary: 'span_summary',
+  log_count: 'span_count',
+  log_score_list: 'span_score_list',
 };
 const CONST_PREFIX = 'const:';
 
@@ -102,7 +130,7 @@ export function buildRequest(route: BackendRoute, args: Record<string, unknown>)
     ? Object.keys(filters).filter((field) => route.unsupportedFilters!.includes(field)).sort()
     : [];
   if (refused.length) {
-    throw new Error(`Cannot filter by ${refused.join(', ')} here. Use log_list for behaviors, topics, fault_domain or messages_smart; the project comes from your credential.`);
+    throw new Error(`Cannot filter by ${refused.join(', ')} here. Use span_list for behaviors, topics, fault_domain or messages_smart; the project comes from your credential.`);
   }
   if (route.oneWhen) {
     const given = route.requests.filter((candidate) => candidate.when && isPresent(args[candidate.when]));
@@ -221,8 +249,23 @@ export function registerRoutedTools(
     const shown = PUBLIC_TOOL_NAMES[name] ?? name;
     const omitted = new Set(route.omit);
     registerBackendTool(server, client, shown, annotationsOf(name, route), async (c, args) => {
-      const { method, path, query, body } = buildRequest(route, args);
-      const data = await rawFetch(c, path, { method, query, body });
+      const send = (sent: Record<string, any>) => {
+        const { method, path, query, body } = buildRequest(route, sent);
+        return rawFetch(c, path, { method, query, body });
+      };
+      let data: unknown;
+      try {
+        data = await send(args);
+      } catch (error) {
+        // A trace id is stored as it was sent, so the other form may be the one stored.
+        const other = route.dashedId ? otherIdForm(args[route.dashedId]) : undefined;
+        const isNotFound = error instanceof Error && error.message.startsWith(NOT_FOUND_PREFIX);
+        if (!other || !isNotFound) throw error;
+        // Neither form found: the error names the id the caller sent.
+        data = await send({ ...args, [route.dashedId!]: other }).catch((retryError: unknown) => {
+          throw retryError instanceof Error && retryError.message.startsWith(NOT_FOUND_PREFIX) ? error : retryError;
+        });
+      }
       const isSummaryOnly = route.summaryOnly !== undefined && args[route.summaryOnly] === true;
       const summarized = isSummaryOnly && data && typeof data === 'object' && !Array.isArray(data)
         ? Object.fromEntries(Object.entries(data).filter(([key]) => key !== RESULTS_KEY))

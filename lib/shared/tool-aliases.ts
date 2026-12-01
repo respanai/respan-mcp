@@ -29,16 +29,26 @@ export const TOOL_ALIASES: Readonly<Record<string, string>> = {
   guardrail_settings_get: "behavior_guardrail_settings_get",
   guardrail_settings_update: "behavior_guardrail_settings_update",
   guardrail_type_list: "behavior_guardrail_type_list",
-  log_filter_schema: "log_filter_schema_get",
+  log_filter_schema: "span_filter_schema_get",
   monitor_alert_list: "monitor_run_history",
   monitor_alert_timeseries: "monitor_run_timeseries",
   notification_destination_list: "notification_method_list",
   notification_destination_get: "notification_method_get",
   prompt_draft_init: "prompt_draft_create",
   prompt_draft_update: "prompt_version_update",
+  // Product terms: a thread is a session, a log is a span.
+  thread_list: "session_list",
+  thread_get: "session_get",
+  thread_summary: "session_summary",
+  log_list: "span_list",
+  log_get: "span_get",
+  log_summary: "span_summary",
+  log_count: "span_count",
+  log_score_list: "span_score_list",
+  log_filter_schema_get: "span_filter_schema_get",
   // Older names.
-  list_logs: "log_list",
-  get_log_detail: "log_get",
+  list_logs: "span_list",
+  get_log_detail: "span_get",
   list_traces: "trace_list",
   get_trace_tree: "trace_get",
   list_prompts: "prompt_list",
@@ -73,11 +83,11 @@ export const TOOL_ALIASES: Readonly<Record<string, string>> = {
  * Deprecated: kept so saved prompts keep working, and logged when used.
  */
 export const ARGUMENT_ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  log_get: { unique_id: "span_id" },
-  log_summary: { behavior_polarity_counts: "is_including_behavior_polarity_counts" },
-  log_score_list: { log_id: "span_id" },
+  span_get: { unique_id: "span_id" },
+  span_summary: { behavior_polarity_counts: "is_including_behavior_polarity_counts" },
+  span_score_list: { log_id: "span_id" },
   score_create: { log_id: "span_id" },
-  thread_get: { session_id: "session_identifier", thread_identifier: "session_identifier", thread_id: "session_identifier" },
+  session_get: { session_id: "session_identifier", thread_identifier: "session_identifier", thread_id: "session_identifier" },
 };
 
 /** The deprecated argument names `args` uses for `tool` (a current name). */

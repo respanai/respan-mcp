@@ -231,7 +231,7 @@ describe('scopes on the hosted /mcp endpoint', () => {
     setSessionStoreForTests(store);
     const { pair } = await issue(store, { isWriteApproved: false });
     const names = await toolNames(pair.access_token);
-    expect(names).toContain('log_list');
+    expect(names).toContain('span_list');
     expect(names).toContain('prompt_get');
     for (const write of ['prompt_deploy', 'prompt_create', 'monitor_delete', 'behavior_settings_update', 'workspace_switch']) {
       expect(names, write).not.toContain(write);
@@ -309,7 +309,7 @@ describe('scopes on the hosted /mcp endpoint', () => {
     const { pair } = await issue(store, { isWriteApproved: true });
     const names = await toolNames(pair.access_token);
     expect(names).toContain('prompt_deploy');
-    expect(names).toContain('log_list');
+    expect(names).toContain('span_list');
   });
 
   it('leaves pre-scope sessions at full access, and the kill switch makes them read-only', async () => {

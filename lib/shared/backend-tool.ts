@@ -71,7 +71,7 @@ function compactSchema(node: unknown, name?: string): unknown {
   }));
 }
 
-/** A display title from the tool name: `log_list` → "Log list". */
+/** A display title from the tool name: `span_list` → "Span list". */
 export function toolTitle(name: string): string {
   const words = name.split('_').join(' ');
   return words.charAt(0).toUpperCase() + words.slice(1);

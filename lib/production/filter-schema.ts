@@ -103,21 +103,21 @@ export function fitFilterSchema(schema: unknown): string {
 const NOT_FOUND_PREFIX = "404 ";
 
 const NOT_SERVED_MESSAGE =
-  "log_filter_schema_get is not available on this Respan backend yet. Write log_list and log_summary "
+  "span_filter_schema_get is not available on this Respan backend yet. Write span_list and span_summary "
   + "filters from their field descriptions instead (e.g. latency in seconds, cost in US dollars, "
   + "'metadata__<key>' for custom metadata). Backend said: ";
 
 export function registerFilterSchemaTools(server: McpServer, client: AuthenticatedClient | null) {
   server.registerTool(
-    "log_filter_schema_get",
+    "span_filter_schema_get",
     {
-      description: `List this project's log filters for log_list and log_summary, as the Respan UI offers them: each field (metric), its operators, its meaning, this project's own values and, for numbers, measured percentiles.
+      description: `List this project's span filters for span_list and span_summary, as the Respan UI offers them: each field (metric), its operators, its meaning, this project's own values and, for numbers, measured percentiles.
 
 Call it when unsure of a field or value, or for vague asks like "slow" or "expensive": use a percentile as the threshold, e.g. latency gte p90. measured_over names the rows a percentile covers (e.g. log_type = 'chat'); add it as a condition too, or the threshold also matches rows outside it. Units: latency in seconds, cost in US dollars. A field can take several conditions, AND-ed: cost gte 0.05 and cost lt 1 is a range.
 
 Listed values can be partial: value_count is the total, metadata values are a sample, and metadata_filters_omitted counts unlisted keys. An unlisted value may still exist; 'metadata__<key>' works for any key. measurements.is_measured is false while a project or environment is first measured: filter from the descriptions now and call again later, not in a loop.`,
       inputSchema: {
-        environment: z.string().optional().describe("Measure values and percentiles in this environment only. Pass the environment the following log_list or log_summary call will use. Default: all environments."),
+        environment: z.string().optional().describe("Measure values and percentiles in this environment only. Pass the environment the following span_list or span_summary call will use. Default: all environments."),
       },
       annotations: READ_ONLY_WORKSPACE_TOOL,
     },

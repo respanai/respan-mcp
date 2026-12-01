@@ -447,7 +447,7 @@ async function run(): Promise<void> {
 
     await step('read-only OAuth tool call', async () => {
       const result = await mcpRequest(pair.access_token, 'tools/call', {
-        name: 'thread_list',
+        name: 'session_list',
         arguments: { page_size: 1, page: 1 },
       }, 3);
       assert(result.response.ok && result.body.result && !result.body.result.isError, 'OAuth tool call failed');
@@ -456,7 +456,7 @@ async function run(): Promise<void> {
     await step('read-only session hides and refuses write tools', async () => {
       const tools = await mcpRequest(pair.access_token, 'tools/list', {}, 31);
       const names = (tools.body.result?.tools ?? []).map((tool: JsonObject) => tool.name);
-      assert(names.includes('log_list'), 'Read-only session lost a read tool');
+      assert(names.includes('span_list'), 'Read-only session lost a read tool');
       assert(!names.includes('prompt_deploy'), 'Read-only session lists prompt_deploy');
       const refused = await mcpRequest(pair.access_token, 'tools/call', {
         name: 'prompt_deploy',
@@ -493,7 +493,7 @@ async function run(): Promise<void> {
       for (const path of [readOnlyPath, mcpPath]) {
         const tools = await mcpRequest(readOnlyPair.access_token, 'tools/list', {}, 34, path);
         const names = (tools.body.result?.tools ?? []).map((tool: JsonObject) => tool.name);
-        assert(names.includes('log_list') && !names.includes('prompt_deploy'), `${path} is not read-only for this token`);
+        assert(names.includes('span_list') && !names.includes('prompt_deploy'), `${path} is not read-only for this token`);
       }
       if (apiKey) {
         const keyTools = await mcpRequest(apiKey, 'tools/list', {}, 35, readOnlyPath);
@@ -533,7 +533,7 @@ async function run(): Promise<void> {
 
     await step('post-refresh MCP tool call', async () => {
       const result = await mcpRequest(rotated.access_token, 'tools/call', {
-        name: 'thread_list',
+        name: 'session_list',
         arguments: { page_size: 1, page: 1 },
       }, 5);
       assert(result.response.ok && result.body.result && !result.body.result.isError, 'Post-refresh tool call failed');
@@ -569,7 +569,7 @@ async function run(): Promise<void> {
       await step('API key path performs zero Redis writes and calls a tool', async () => {
         const before = (await redis.keys()).sort();
         const result = await mcpRequest(apiKey!, 'tools/call', {
-          name: 'thread_list',
+          name: 'session_list',
           arguments: { page_size: 1, page: 1 },
         }, 8);
         assert(result.response.ok && result.body.result && !result.body.result.isError, 'API key tool call failed');
