@@ -325,3 +325,56 @@ describe('incident and error trend tools', () => {
     } finally { await client.close(); }
   });
 });
+
+describe('simulation tools', () => {
+  const spec = {
+    title: 'Late return', persona: 'Shopper', goal: 'Return shoes bought 45 days ago', situation: '', interaction_style: '',
+    opening_message: 'Can I return shoes from 45 days ago?', success_criteria: ['Says no'], failure_criteria: ['Offers a refund'], max_turns: 1,
+  };
+
+  it('creates a scenario set, adds a scenario and runs the set over the simulation endpoints', async () => {
+    const { client, call } = await fixture([{ status: 201, body: { id: 's1' } }]);
+    try {
+      await client.callTool({ name: 'simulation_scenario_set_create', arguments: { prompt_id: 'p1', scenario_count: 1 } });
+      expect(call(0)).toEqual({ method: 'POST', path: '/simulation/datasets/', query: {}, body: { prompt_id: 'p1', scenario_count: 1 } });
+      await client.callTool({ name: 'simulation_scenario_create', arguments: { dataset_id: 's1', spec } });
+      expect(call(1)).toEqual({ method: 'POST', path: '/simulation/scenarios/', query: {}, body: { dataset_id: 's1', spec } });
+      await client.callTool({ name: 'simulation_run', arguments: { dataset_id: 's1', prompt_version_id: 'p1-2' } });
+      expect(call(2)).toEqual({ method: 'POST', path: '/simulation/runs/', query: {}, body: { dataset_id: 's1', prompt_version_id: 'p1-2' } });
+    } finally { await client.close(); }
+  });
+
+  it('edits and deletes a scenario as a row of the set\'s scenarios dataset', async () => {
+    const { client, call, fetch } = await fixture([{ body: {} }]);
+    try {
+      await client.callTool({ name: 'simulation_scenario_update', arguments: { scenario_dataset_id: 'd1', scenario_id: 'r1', spec } });
+      expect(call(0)).toEqual({ method: 'PATCH', path: '/api/datasets/d1/logs/r1/', query: {}, body: { input: spec } });
+      const refused = await client.callTool({ name: 'simulation_scenario_delete', arguments: { scenario_dataset_id: 'd1', scenario_id: 'r1', user_confirmation: 'r2' } });
+      expect(refused.isError).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await client.callTool({ name: 'simulation_scenario_delete', arguments: { scenario_dataset_id: 'd1', scenario_id: 'r1', user_confirmation: 'r1' } });
+      expect(call(1)).toEqual({ method: 'DELETE', path: '/api/datasets/d1/logs/r1/', query: {}, body: undefined });
+    } finally { await client.close(); }
+  });
+
+  it('serves the old simulation dataset names as scenario set tools', async () => {
+    const { client, call } = await fixture([{ body: { id: 's1' } }]);
+    try {
+      const result = await client.callTool({ name: 'tool_run', arguments: { name: 'simulation_dataset_get', arguments: { dataset_id: 's1' } } });
+      expect(result.isError).toBeFalsy();
+      expect(call(0)).toEqual({ method: 'GET', path: '/simulation/datasets/s1/', query: {}, body: undefined });
+    } finally { await client.close(); }
+  });
+
+  it('stops serving the reads that never see a scenario set\'s scenarios or runs', async () => {
+    const { client } = await fixture();
+    try {
+      const result = await client.callTool({ name: 'tool_search', arguments: { keywords: 'simulation', include_folded: true } });
+      const names = (JSON.parse(text(result)).tools as Array<{ name: string }>).map((tool) => tool.name);
+      expect(names).toContain('simulation_run');
+      for (const name of ['simulation_scenario_get', 'simulation_run_get', 'simulation_run_history', 'simulation_report_get', 'simulation_event_list', 'simulation_run_compare']) {
+        expect(names, name).not.toContain(name);
+      }
+    } finally { await client.close(); }
+  });
+});

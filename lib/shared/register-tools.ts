@@ -14,6 +14,7 @@ import { registerQueryTools } from '../production/query.js';
 import { registerAbTestSummary } from '../ab-tests/summary.js';
 import { registerPromptTools } from '../prompts/tools.js';
 import { ERROR_ROUTES } from '../errors/tools.js';
+import { SIMULATION_ROUTES } from '../simulations/tools.js';
 import { registerLogCreateTool } from '../logs/create.js';
 import { RETENTION_GET_TOOL_NAME, SETTINGS_ROUTES, registerRetentionTool } from '../settings/tools.js';
 
@@ -25,6 +26,7 @@ export const PUBLISHED_TOOL_NAMES: ReadonlySet<string> = new Set([
   ...Object.keys(BACKEND_ROUTES).map((name) => PUBLIC_TOOL_NAMES[name] ?? name),
   ...Object.keys(ERROR_ROUTES),
   ...Object.keys(SETTINGS_ROUTES),
+  ...Object.keys(SIMULATION_ROUTES),
   ...UNROUTED_TOOL_NAMES,
 ]);
 
@@ -32,6 +34,7 @@ export function registerRespanTools(server: McpServer, client: AuthenticatedClie
   registerRoutedTools(server, client, BACKEND_ROUTES, PUBLISHED_TOOL_NAMES);
   registerRoutedTools(server, client, ERROR_ROUTES, PUBLISHED_TOOL_NAMES);
   registerRoutedTools(server, client, SETTINGS_ROUTES, PUBLISHED_TOOL_NAMES);
+  registerRoutedTools(server, client, SIMULATION_ROUTES, PUBLISHED_TOOL_NAMES);
   registerFilterSchemaTools(server, client);
   registerQueryTools(server, client);
   registerProjectTools(server, client);
