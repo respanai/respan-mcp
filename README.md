@@ -177,7 +177,13 @@ runs (`dataset_eval_run`, `dataset_version_create`, `evaluator_run_now`,
 or the name where the catalog asks for it (automations, evaluators, monitors,
 reports, datasets, graders, prompts, read from the record first). A route's
 `confirm` adds `user_confirmation` to its schema, required unless it confirms
-an optional argument (`workspace_update`'s retention).
+an optional argument (`workspace_update`'s retention). Alternatives confirm
+whichever the call passes: `cache_delete` its cache_id or cache_key,
+`ab_test_create` (which spends up to its budget_usd) its dataset_id or else its
+name, `ab_test_update` (resume, budget or expiry) its ab_test_id on every call,
+and `cache_bulk_delete` the backend's phrase, `clear_all` for all=true or
+`delete_selected`. `behavior_scoring_update`, the Behaviors page's project
+switch, takes the project id.
 
 **Read-only connections** (OAuth without "Also allow changes", or
 `/mcp/readonly`) see only tools annotated read-only; `tool_run` refuses the rest
