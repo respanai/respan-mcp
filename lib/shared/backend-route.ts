@@ -57,9 +57,12 @@ export interface BackendRoute {
   /**
    * What `user_confirmation` must equal before the request is sent: an
    * argument (the selected id), or `record:<field>` of the record the request
-   * path reads with GET first (its name). Never sent.
+   * path reads with GET first (its name). Never sent. Alternatives
+   * (`cache_id|cache_key`) confirm the first one the call passes.
    */
   confirm?: string;
+  /** A fixed phrase the user types in place of the selected argument's value (`all` → `clear_all`). */
+  confirmPhrases?: Readonly<Record<string, string>>;
   /**
    * `confirm` names an optional argument, checked only when the call passes
    * it: a null value is confirmed by typing "null".
@@ -81,6 +84,7 @@ const RESULTS_KEY = 'results';
 export const CONFIRMATION_ARG = 'user_confirmation';
 const RECORD_PREFIX = 'record:';
 const NULL_CONFIRMATION = 'null';
+const CONFIRM_ALTERNATIVE = '|';
 const KEY_PREFIX_FIELD = 'prefix';
 const BEARER_PREFIX = 'Bearer ';
 
@@ -151,9 +155,11 @@ export function forwardedArgs(route: BackendRoute): Set<string> {
   return keys;
 }
 
-/** What the user types to confirm, for a route's `confirm`: "Its exact name" or "The exact policy_id". */
+/** What the user types to confirm, for a route's `confirm`: "Its exact name", "The exact policy_id" or "The exact cache_id or cache_key". */
 function confirmationTarget(confirm: string): string {
-  return confirm.startsWith(RECORD_PREFIX) ? `Its exact ${confirm.slice(RECORD_PREFIX.length)}` : `The exact ${confirm}`;
+  return confirm.startsWith(RECORD_PREFIX)
+    ? `Its exact ${confirm.slice(RECORD_PREFIX.length)}`
+    : `The exact ${confirm.split(CONFIRM_ALTERNATIVE).join(' or ')}`;
 }
 
 /**
@@ -175,13 +181,20 @@ async function assertConfirmed(client: AuthenticatedClient, route: BackendRoute,
   }
   if (!route.confirm) return;
   if (route.isConfirmingOnlyWhenGiven && args[route.confirm] === undefined) return;
+  const alternatives = route.confirm.split(CONFIRM_ALTERNATIVE);
+  const key = alternatives.find((candidate) => isPresent(args[candidate]));
+  if (alternatives.length > 1 && key === undefined) {
+    throw new Error(`Nothing was changed. Provide one of: ${alternatives.join(', ')}.`);
+  }
+  const phrase = key === undefined ? undefined : route.confirmPhrases?.[key];
   const selected = route.confirm.startsWith(RECORD_PREFIX)
     ? record[route.confirm.slice(RECORD_PREFIX.length)]
-    : args[route.confirm];
+    : phrase ?? args[key ?? route.confirm];
   const expected = route.isConfirmingOnlyWhenGiven && selected === null ? NULL_CONFIRMATION : selected;
   const given = args[CONFIRMATION_ARG];
   if (!isPresent(expected) || String(expected) === '' || String(given ?? '') !== String(expected)) {
-    throw new Error(`Nothing was changed. Ask the user to confirm by typing ${confirmationTarget(route.confirm).toLowerCase()}, then pass it as ${CONFIRMATION_ARG}.`);
+    const what = phrase ? `'${phrase}'` : confirmationTarget(key ?? route.confirm).toLowerCase();
+    throw new Error(`Nothing was changed. Ask the user to confirm by typing ${what}, then pass it as ${CONFIRMATION_ARG}.`);
   }
 }
 

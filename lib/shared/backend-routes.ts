@@ -6,6 +6,7 @@
 // are `const:` entries.
 
 import type { BackendRoute } from './backend-route.js';
+import { BACKEND_TOOLS } from './backend-tool.js';
 import { WORKSPACE_ROLE, catalogContract } from '../workspace/tools.js';
 
 // Resolved by the log list and summary views before ClickHouse; the project
@@ -28,6 +29,14 @@ The exact inverse of ${kind}_deploy: call it again to re-enable. It is the only 
 const AB_TEST_STOP_DESCRIPTION = `DESTRUCTIVE: end an A/B test for good (stop reason \`stopped\`); it can't be restarted. Ask the user to type the ab_test_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.
 
 No new sessions are taken and a split test sends every user back to the primary. Sessions already replaying finish and may still bill. Its results stay readable with ab_test_summary.`;
+const AB_TEST_CREATE_DESCRIPTION = `COSTS CREDITS: start a session A/B test on live traffic. It starts at once and spends money until it stops at live_sampling.budget_usd or expires_at: in shadow mode every sampled session is replayed on the variant and billed to the project, users unaffected; in split mode real users in the sampled share get the variant's answers, billed as usual. Tell the user the budget_usd, expires_at and sampling_rate, then ask them to type the dataset_id (or, without one, the test's name) to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.
+
+Left without dataset_id, the test makes its own sessions dataset to collect the sampled sessions (then name is required). Only requests that send a session id take part. Returns the test; its id is the ab_test_id of the other ab_test_* tools.`;
+const CACHE_DELETE_DESCRIPTION = `DESTRUCTIVE: permanently delete one cached response, only after the user asked to delete it. Pass cache_id or cache_key, and ask the user to type that same id or key to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}. Never infer a deletion from an editing request.`;
+const CACHE_BULK_DELETE_DESCRIPTION = `DESTRUCTIVE: permanently delete selected caches (ids, JWT only, or cache_keys) or, with all=true, clear the project's entire cache. Pass exactly one of them. Ask the user to type 'delete_selected' for the exact selection, or 'clear_all' for all=true, and pass it as user_confirmation; ${CONFIRM_REFUSAL}. Never broaden a selected deletion into all=true.
+
+Counts can be partial when missing or foreign rows are skipped: never claim every selected row was deleted unless the counts reconcile. Clear-all reads back the current total_count; new writes meanwhile can leave rows.`;
+const LOG_LIST_DESCRIPTION = `${BACKEND_TOOLS.get('log_list')?.description ?? ''} To open an error group's logs, filter by its fingerprint: {"error_fingerprint": {"operator": "", "value": "<fingerprint from error_group_list>"}}.`;
 const CUSTOM_BEHAVIOR_DELETE_DESCRIPTION = `DESTRUCTIVE: delete a custom behavior for good. Ask the user to type the behavior_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.`;
 const DATASET_EVAL_RUN_DESCRIPTION = `COSTS CREDITS: score a dataset's existing outputs with behaviors and/or evaluators; no new outputs are generated. Every scored row is one scorer call per behavior or evaluator selected, and an LLM evaluator's calls are billed to the project like any LLM call. Tell the user how many rows (all of the dataset's, or unique_ids) and scorers that is, then ask them to type the dataset_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.
 
@@ -57,7 +66,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   ab_test_create: { requests: [
     { method: 'POST', path: '/api/datasets/{dataset_id}/versions/', body: ['name', 'workflow', 'behavior_settings', 'live_sampling'], when: 'dataset_id' },
     { method: 'POST', path: '/api/datasets/', body: ['name', 'workflow', 'behavior_settings', 'live_sampling'] },
-  ] },
+  ], destructive: true, confirm: 'dataset_id|name', contract: catalogContract('ab_test_create', AB_TEST_CREATE_DESCRIPTION) },
   ab_test_get: { requests: [{ method: 'GET', path: '/api/datasets/{ab_test_id}/versions/{ab_test_id}/' }] },
   ab_test_list: { requests: [{ method: 'POST', path: '/api/datasets/list/', query: ['const:is_ab_test=true', 'page', 'page_size'], body: ['filters'] }] },
   // Ends the test for good; a split test's users all go back to the primary.
@@ -103,8 +112,8 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   behavior_summary: { requests: [{ method: 'POST', path: '/api/pulses/behaviors/', query: ['is_workspace_level', 'workspace'], body: ['start_time', 'end_time', 'environment'] }] },
   behavior_timeseries: { requests: [{ method: 'POST', path: '/api/pulses/behaviors/timeseries/', query: ['is_workspace_level', 'workspace'], body: ['start_time', 'end_time', 'environment', 'scope', 'granularity', 'group_by', 'behaviors'] }] },
   behavior_verdict_update: { requests: [{ method: 'PATCH', path: '/api/request-logs/{unique_id}/behaviors/{behavior}/', body: ['prob'] }] },
-  cache_bulk_delete: { requests: [{ method: 'DELETE', path: '/api/caches/bulk/', body: ['ids', 'cache_keys', 'all'] }], destructive: true },
-  cache_delete: { requests: [{ method: 'DELETE', path: '/api/cache/{cache_id}/', when: 'cache_id' }, { method: 'DELETE', path: '/api/caches/{cache_key}/', when: 'cache_key' }], destructive: true },
+  cache_bulk_delete: { requests: [{ method: 'DELETE', path: '/api/caches/bulk/', body: ['ids', 'cache_keys', 'all'] }], destructive: true, confirm: 'all|ids|cache_keys', confirmPhrases: { all: 'clear_all', ids: 'delete_selected', cache_keys: 'delete_selected' }, contract: catalogContract('cache_bulk_delete', CACHE_BULK_DELETE_DESCRIPTION) },
+  cache_delete: { requests: [{ method: 'DELETE', path: '/api/cache/{cache_id}/', when: 'cache_id' }, { method: 'DELETE', path: '/api/caches/{cache_key}/', when: 'cache_key' }], destructive: true, confirm: 'cache_id|cache_key', contract: catalogContract('cache_delete', CACHE_DELETE_DESCRIPTION) },
   cache_get: { requests: [{ method: 'GET', path: '/api/cache/{cache_id}/', when: 'cache_id' }, { method: 'GET', path: '/api/caches/{cache_key}/', when: 'cache_key' }] },
   cache_list: { requests: [{ method: 'POST', path: '/api/caches/list/', query: ['page', 'page_size'], body: ['filters'] }] },
   cache_summary: { requests: [{ method: 'POST', path: '/api/caches/summary/', body: ['filters'] }] },
@@ -224,7 +233,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   limit_policy_summary: { requests: [{ method: 'POST', path: '/api/limit-policies/summary/', body: ['filters'] }] },
   log_count: { requests: [{ method: 'POST', path: '/clickhouse/dashboard/llm-metrics/summary/', query: ['start_time', 'end_time', 'is_workspace_level', 'workspace'] }] },
   log_get: { requests: [{ method: 'GET', path: '/clickhouse/request-logs/{span_id}/', query: ['storage_object_key', 'timestamp', 'environment', 'updated_storage_object_key', 'is_workspace_level', 'workspace'] }] },
-  log_list: { requests: [{ method: 'POST', path: '/clickhouse/request-logs/', query: ['page', 'page_size', 'sort_by', 'start_time', 'end_time', 'environment', 'log_type', 'include_fields', 'is_workspace_level', 'workspace'], body: ['filters', 'behavior_columns'] }] },
+  log_list: { requests: [{ method: 'POST', path: '/clickhouse/request-logs/', query: ['page', 'page_size', 'sort_by', 'start_time', 'end_time', 'environment', 'log_type', 'include_fields', 'is_workspace_level', 'workspace'], body: ['filters', 'behavior_columns'] }], contract: catalogContract('log_list', LOG_LIST_DESCRIPTION) },
   log_score_list: { requests: [{ method: 'GET', path: '/api/logs/{span_id}/scores/', query: ['page', 'page_size'] }] },
   log_summary: { requests: [{ method: 'POST', path: '/clickhouse/request-logs/summary/', query: ['start_time', 'end_time', 'environment', 'is_workspace_level', 'workspace'], body: ['filters', 'behavior_columns', 'topic_counts', 'behavior_granularity', 'is_including_behavior_polarity_counts'] }] },
   log_usage_summary: { requests: [{ method: 'POST', path: '/clickhouse/request-logs/summary/', query: ['start_time', 'end_time', 'is_workspace_level', 'workspace'], body: ['filters'] }] },

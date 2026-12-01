@@ -4,8 +4,9 @@
 // api_key_create (POST /api/keys/, the secret returned once), one limit-policy
 // set (the catalog's limit_policy_config_* create/update/delete, served under
 // limit_policy_*; the old names are aliases), webhook_config_list/delete
-// without the catalog's sign-in-only wording, and retention_get (the Data
-// retention page, read only).
+// without the catalog's sign-in-only wording, retention_get (the Data
+// retention page, read only) and behavior_scoring_update (the Behaviors page's
+// project switch).
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { BackendRoute } from '../shared/backend-route.js';
@@ -54,6 +55,12 @@ const WEBHOOK_CONFIG_DELETE_DESCRIPTION = `DESTRUCTIVE: permanently delete a web
 
 Ask the user to type the webhook id to confirm, and pass it as user_confirmation; the server refuses a mismatch.`;
 
+const BEHAVIOR_SCORING_UPDATE_DESCRIPTION = `Turn behavior scoring on or off for a whole project: the Enable behaviors switch on the Behaviors page. While it is on, live spans are scored against every custom behavior that has is_scoring_live_traffic; while it is off, spans that arrive are not scored, and nothing scored before is deleted. Each behavior's own live scoring is custom_behavior_update's is_scoring_live_traffic.
+
+Ask the user to type the project_id to confirm, and pass it as user_confirmation; the server refuses a mismatch and changes nothing.
+
+RETURNS the project, with is_span_behaviors_enabled.`;
+
 const LIMIT_POLICY_PATH = '/api/limit-policies/{policy_id}/';
 
 export const SETTINGS_ROUTES: Readonly<Record<string, BackendRoute>> = {
@@ -97,6 +104,27 @@ export const SETTINGS_ROUTES: Readonly<Record<string, BackendRoute>> = {
     destructive: true,
     confirm: 'policy_id',
     contract: catalogContract('limit_policy_config_delete', 'limit_policy_delete', LIMIT_POLICY_DELETE_DESCRIPTION),
+  },
+  behavior_scoring_update: {
+    requests: [{ method: 'PATCH', path: '/user/organization/{project_id}/', body: ['is_enabled'] }],
+    renames: { is_enabled: 'is_span_behaviors_enabled' },
+    destructive: true,
+    confirm: 'project_id',
+    requires: 'a project admin or owner',
+    contract: {
+      name: 'behavior_scoring_update',
+      description: BEHAVIOR_SCORING_UPDATE_DESCRIPTION,
+      readOnly: false,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          project_id: { type: 'string', description: "The project's id: unique_organization_id from project_get, or the project field of any api_key_list row." },
+          is_enabled: { type: 'boolean', description: 'true scores live spans with the project\'s behaviors; false stops it.' },
+          user_confirmation: { type: 'string', description: 'The exact project_id, as the user typed it to confirm.' },
+        },
+        required: ['project_id', 'is_enabled', 'user_confirmation'],
+      },
+    },
   },
   webhook_config_list: {
     requests: [{ method: 'GET', path: '/api/webhooks/', query: ['event_type', 'active'] }],

@@ -186,8 +186,8 @@ describe('ab_test tools', () => {
     const { client, call } = await fixture([{ body: { id: 'v' } }, { body: { id: 'v' } }]);
     const live_sampling = { mode: 'split', budget_usd: 1, expires_at: '2026-12-31T00:00:00Z', variants: [{ name: 'nano', model: 'gpt-4.1-nano', sampling_rate: 0.05 }] };
     try {
-      await client.callTool({ name: 'ab_test_create', arguments: { dataset_id: 'ds1', name: 't', live_sampling } });
-      await client.callTool({ name: 'ab_test_create', arguments: { name: 't', live_sampling } });
+      await client.callTool({ name: 'ab_test_create', arguments: { dataset_id: 'ds1', name: 't', live_sampling, user_confirmation: 'ds1' } });
+      await client.callTool({ name: 'ab_test_create', arguments: { name: 't', live_sampling, user_confirmation: 't' } });
       expect(call(0)).toMatchObject({ method: 'POST', path: '/api/datasets/ds1/versions/', body: { name: 't', live_sampling } });
       expect(call(1)).toMatchObject({ method: 'POST', path: '/api/datasets/', body: { name: 't', live_sampling } });
     } finally { await client.close(); }
@@ -216,6 +216,7 @@ describe('ab_test tools', () => {
 });
 
 describe('typed confirmation on destructive and credit-spending tools', () => {
+  const AB_LIVE_SAMPLING = { mode: 'shadow', sampling_rate: 0.1, budget_usd: 5, expires_at: '2026-12-31T00:00:00Z' };
   // [tool, arguments without user_confirmation, the id the user types, the request it sends]
   const BY_ID: ReadonlyArray<readonly [string, Record<string, unknown>, string, { method: string; path: string }]> = [
     ['ab_test_stop', { ab_test_id: 'ab1' }, 'ab1', { method: 'PATCH', path: '/api/datasets/ab1/run/' }],
@@ -237,6 +238,13 @@ describe('typed confirmation on destructive and credit-spending tools', () => {
     ['dataset_eval_run', { dataset_id: 'd1', is_scoring_behaviors: true }, 'd1', { method: 'POST', path: '/api/datasets/d1/evals/runs/' }],
     ['dataset_version_create', { dataset_id: 'd1', workflow: [{ type: 'completion', config: { model: 'gpt-4.1-mini' } }] }, 'd1', { method: 'POST', path: '/api/datasets/d1/versions/' }],
     ['evaluator_run_now', { evaluator_id: 'e1:2' }, 'e1:2', { method: 'POST', path: '/api/workflow-runs/' }],
+    ['ab_test_create', { dataset_id: 'ds1', name: 't', live_sampling: AB_LIVE_SAMPLING }, 'ds1', { method: 'POST', path: '/api/datasets/ds1/versions/' }],
+    ['ab_test_create', { name: 'nano trial', live_sampling: AB_LIVE_SAMPLING }, 'nano trial', { method: 'POST', path: '/api/datasets/' }],
+    ['cache_delete', { cache_id: 7 }, '7', { method: 'DELETE', path: '/api/cache/7/' }],
+    ['cache_delete', { cache_key: 'k1' }, 'k1', { method: 'DELETE', path: '/api/caches/k1/' }],
+    ['cache_bulk_delete', { all: true }, 'clear_all', { method: 'DELETE', path: '/api/caches/bulk/' }],
+    ['cache_bulk_delete', { cache_keys: ['k1', 'k2'] }, 'delete_selected', { method: 'DELETE', path: '/api/caches/bulk/' }],
+    ['behavior_scoring_update', { project_id: 'p1', is_enabled: false }, 'p1', { method: 'PATCH', path: '/user/organization/p1/' }],
   ];
   // [tool, arguments without user_confirmation, the record path read first]
   const BY_NAME: ReadonlyArray<readonly [string, Record<string, unknown>, string]> = [
@@ -248,12 +256,12 @@ describe('typed confirmation on destructive and credit-spending tools', () => {
     ['grader_delete', { grader_id: 'g1' }, '/api/evaluators/g1/'],
     ['prompt_delete', { prompt_id: 'p1' }, '/api/prompts/p1/'],
   ];
-  const SPENDING = new Set(['dataset_eval_run', 'dataset_version_create', 'evaluator_run_now']);
+  const SPENDING = new Set(['dataset_eval_run', 'dataset_version_create', 'evaluator_run_now', 'ab_test_create']);
 
   it('mark every confirmed tool destructive, credit-spending runs included, so auto-approving clients still ask', async () => {
     const { client } = await fixture();
     try {
-      const names = [...BY_ID.map(([tool]) => tool), ...BY_NAME.map(([tool]) => tool)];
+      const names = [...new Set([...BY_ID.map(([tool]) => tool), ...BY_NAME.map(([tool]) => tool)])];
       const found = await client.callTool({ name: 'tool_search', arguments: { keywords: `select:${names.join(',')}` } });
       const listed = new Map((JSON.parse(text(found)).tools as Array<{ name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }>).map((tool) => [tool.name, tool]));
       for (const name of names) {
@@ -314,7 +322,7 @@ describe('typed confirmation on destructive and credit-spending tools', () => {
   it('require user_confirmation in every schema and say so in the description', async () => {
     const { client } = await fixture();
     try {
-      const names = [...BY_ID.map(([name]) => name), ...BY_NAME.map(([name]) => name)];
+      const names = [...new Set([...BY_ID.map(([name]) => name), ...BY_NAME.map(([name]) => name)])];
       const found = await client.callTool({ name: 'tool_search', arguments: { keywords: `select:${names.join(',')}` } });
       const tools = JSON.parse(text(found)).tools as Array<{ name: string; description: string; inputSchema: { properties: Record<string, unknown>; required: string[] } }>;
       expect(tools.map((tool) => tool.name).sort()).toEqual([...names].sort());
@@ -328,6 +336,32 @@ describe('typed confirmation on destructive and credit-spending tools', () => {
           expect(tool.description, tool.name).toContain('billed to the project');
         }
       }
+    } finally { await client.close(); }
+  });
+
+  it('confirm whichever of several selectors the call passes, and ask for one when none is', async () => {
+    const { client, fetch } = await fixture();
+    try {
+      const crossed = await client.callTool({ name: 'cache_delete', arguments: { cache_key: 'k1', user_confirmation: '7' } });
+      expect(crossed.isError).toBe(true);
+      expect(text(crossed)).toContain('typing the exact cache_key');
+      const broadened = await client.callTool({ name: 'cache_bulk_delete', arguments: { all: true, user_confirmation: 'delete_selected' } });
+      expect(broadened.isError).toBe(true);
+      expect(text(broadened)).toContain("typing 'clear_all'");
+      for (const name of ['cache_delete', 'cache_bulk_delete']) {
+        const none = await client.callTool({ name: 'tool_run', arguments: { name, arguments: { user_confirmation: 'clear_all' } } });
+        expect(none.isError, name).toBe(true);
+        expect(text(none), name).toContain('Provide one of:');
+      }
+      expect(fetch).not.toHaveBeenCalled();
+    } finally { await client.close(); }
+  });
+
+  it('send the behaviors switch as the project field the Behaviors page writes', async () => {
+    const { client, call } = await fixture([{ body: { unique_organization_id: 'p1', is_span_behaviors_enabled: true } }]);
+    try {
+      await client.callTool({ name: 'behavior_scoring_update', arguments: { project_id: 'p1', is_enabled: true, user_confirmation: 'p1' } });
+      expect(call()).toEqual({ method: 'PATCH', path: '/user/organization/p1/', query: {}, body: { is_span_behaviors_enabled: true } });
     } finally { await client.close(); }
   });
 });
@@ -439,6 +473,15 @@ describe('incident and error trend tools', () => {
         expect(tool.annotations?.readOnlyHint, tool.name).toBe(true);
         expect(tool.description, tool.name).toContain('span_get');
       }
+    } finally { await client.close(); }
+  });
+
+  it('span_list says how to open an error group\'s logs by its fingerprint', async () => {
+    const { client } = await fixture();
+    try {
+      const result = await client.callTool({ name: 'tool_search', arguments: { keywords: 'select:span_list' } });
+      const [tool] = JSON.parse(text(result)).tools as Array<{ description: string }>;
+      expect(tool.description).toContain('{"error_fingerprint": {"operator": "", "value": "<fingerprint from error_group_list>"}}');
     } finally { await client.close(); }
   });
 });
