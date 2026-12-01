@@ -6,7 +6,7 @@
 // stored, so an agent setting Respan up can prove the project receives data.
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { rawFetch, requireClient, type AuthenticatedClient } from '../shared/client.js';
+import { isSignInSession, rawFetch, requireClient, type AuthenticatedClient } from '../shared/client.js';
 import { ADDITIVE_WRITE_TOOL } from '../shared/tool-policy.js';
 import { textResult } from '../shared/tool-result.js';
 
@@ -43,9 +43,15 @@ const LOG_CREATE_DESCRIPTION = `Send one labeled sample log to this project and 
 
 It goes through the same logging API as the SDKs. The sample has model "respan-sample", cost 0 and metadata ${SAMPLE_METADATA_KEY}="${SAMPLE_METADATA_VALUE}" (filter on that to hide it). It counts as one log in usage, like any log, and logs cannot be deleted, so send it once rather than in a loop.
 
+It needs an API key connection: the logging API refuses an OAuth sign-in. On OAuth, check that data arrives with span_list instead.
+
 To check that the user's own app is sending data, use span_list over the last few minutes (start_time and end_time) instead.
 
 Returns span_id (the log's id), is_stored (true once the log can be read back, usually within a few seconds; the tool waits up to ${POLL_TIMEOUT_MS / 1000}s) and waited_seconds. Pass span_id to span_get to see the stored log.`;
+
+/** The logging API takes API keys only, and answers a sign-in with a misleading "API key is invalid". */
+export const SIGN_IN_REFUSAL = 'log_create needs an API key connection; the logging API refuses an OAuth sign-in, and nothing was sent. '
+  + 'On OAuth, use span_list over the last few minutes (start_time and end_time) to check that data arrives.';
 
 function errorStatus(error: unknown): number | undefined {
   return (error as { status?: number } | null)?.status;
@@ -75,6 +81,7 @@ export function registerLogCreateTool(server: McpServer, client: AuthenticatedCl
     },
     async () => {
       const c = requireClient(client);
+      if (isSignInSession(c)) throw new Error(SIGN_IN_REFUSAL);
       const created = await rawFetch(c, LOG_CREATE_PATH, { method: 'POST', body: SAMPLE_LOG }) as { unique_id?: unknown } | null;
       const logId = typeof created?.unique_id === 'string' ? created.unique_id : null;
       if (!logId) throw new Error('The logging API accepted the sample but returned no log id.');

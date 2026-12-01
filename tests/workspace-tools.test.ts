@@ -70,6 +70,26 @@ describe('workspace tools', () => {
     } finally { await client.close(); }
   });
 
+  it('refuse a retention change without the value typed back, before any request', async () => {
+    const { client, fetch, call } = await fixture();
+    try {
+      for (const args of [
+        { workspace: WS, logs_retention_period_in_days: 7 },
+        { workspace: WS, logs_retention_period_in_days: 7, user_confirmation: '30' },
+        { workspace: WS, logs_retention_period_in_days: null },
+      ]) {
+        const result = await client.callTool({ name: 'workspace_update', arguments: args });
+        expect(result.isError, JSON.stringify(args)).toBe(true);
+        expect(text(result)).toContain('user_confirmation');
+      }
+      expect(fetch).not.toHaveBeenCalled();
+      await client.callTool({ name: 'workspace_update', arguments: { workspace: WS, logs_retention_period_in_days: 7, user_confirmation: '7' } });
+      expect(call(0)).toEqual({ method: 'PATCH', path: `/api/workspaces/${WS}/`, query: {}, body: { logs_retention_period_in_days: 7 } });
+      await client.callTool({ name: 'workspace_update', arguments: { workspace: WS, logs_retention_period_in_days: null, user_confirmation: 'null' } });
+      expect(call(1)).toEqual({ method: 'PATCH', path: `/api/workspaces/${WS}/`, query: {}, body: { logs_retention_period_in_days: null } });
+    } finally { await client.close(); }
+  });
+
   it('refuse a member removal or access revoke without the confirmed id, before any request', async () => {
     const { client, fetch, call } = await fixture([{ status: 204, body: {} }]);
     try {

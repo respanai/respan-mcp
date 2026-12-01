@@ -30,6 +30,19 @@ const SCENARIO_DATASET_ID: JsonSchema = {
 };
 const SCENARIO_ID: JsonSchema = { type: 'string', description: "A scenario's id, from simulation_scenario_set_get's scenarios." };
 const USER_CONFIRMATION: JsonSchema = { type: 'string', description: 'The id the user typed to confirm the delete.' };
+const SPEND_CONFIRMATION = (id: string): JsonSchema => ({ type: 'string', description: `The ${id} the user typed to confirm spending credits.` });
+
+/** A catalog schema with user_confirmation added and required. */
+function withConfirmation(schema: JsonSchema, id: string): JsonSchema {
+  return {
+    ...schema,
+    properties: { ...schema.properties, user_confirmation: SPEND_CONFIRMATION(id) },
+    required: [...(schema.required ?? []), 'user_confirmation'],
+  };
+}
+
+const GENERATION_COST = 'Generation makes a few gpt-4.1 calls (analyze the prompt, plan, write the scenarios), billed to the project like any LLM call.';
+const RUN_COST = "Per scenario it makes up to max_turns (default 6) calls of the prompt's model, as many gpt-4.1 calls for the simulated user and one gpt-4.1 judge call, all billed to the project like any LLM call: about 13 calls per scenario at the default, so 8 scenarios is about 100 calls.";
 
 const READING_RUNS = `A run is a version of the scenario set's scenarios dataset (dataset_id = generation_config.target_dataset_id). dataset_version_get with that dataset_id and the run's id as version_id shows run_state, cost and the pass rate; dataset_version_list lists the set's runs; dataset_log_list with the run's id as dataset_id gives one row per scenario: input is the conversation (user and assistant turns), metadata holds verdict (passed or failed), explanation, evidence, failing_turn_index and end_reason; dataset_version_comparison_get with the scenarios dataset id compares two runs scenario by scenario (by default the two latest).`;
 
@@ -56,9 +69,10 @@ export const SIMULATION_ROUTES: Readonly<Record<string, BackendRoute>> = {
       path: '/simulation/datasets/',
       body: ['prompt_id', 'prompt_version_id', 'name', 'focus', 'scenario_count', 'is_using_traces', 'trace_start_time', 'trace_end_time'],
     }],
+    confirm: 'prompt_id',
     contract: contract('simulation_scenario_set_create', false,
-      'Generate a scenario set for a saved prompt: Respan writes scenario_count scenarios (1-25, default 8), each a simulated user with a persona, goal, opening message and success and failure criteria. Generation uses credits, so confirm with the user first. focus steers what the scenarios test; is_using_traces with trace_start_time and trace_end_time samples the prompt\'s real traffic. Returns the set with status generating; poll simulation_scenario_set_get until ready (usually under a minute). It does not run anything: simulation_run does.',
-      catalogSchema('simulation_dataset_create')),
+      `COSTS CREDITS: generate a scenario set for a saved prompt. Respan writes scenario_count scenarios (1-25, default 8), each a simulated user with a persona, goal, opening message and success and failure criteria.\n\nAsk the user to type the prompt_id to confirm the spend, and pass it as user_confirmation; the server refuses a mismatch and generates nothing. ${GENERATION_COST} focus steers what the scenarios test; is_using_traces with trace_start_time and trace_end_time samples the prompt\'s real traffic. Returns the set with status generating; poll simulation_scenario_set_get until ready (usually under a minute). It does not run anything: simulation_run does.`,
+      withConfirmation(catalogSchema('simulation_dataset_create'), 'prompt_id')),
   },
   simulation_scenario_set_delete: {
     requests: [{ method: 'DELETE', path: '/simulation/datasets/{dataset_id}/' }],
@@ -100,16 +114,18 @@ export const SIMULATION_ROUTES: Readonly<Record<string, BackendRoute>> = {
   },
   simulation_run: {
     requests: [{ method: 'POST', path: '/simulation/runs/', body: ['dataset_id', 'prompt_id', 'prompt_version_id'] }],
+    confirm: 'dataset_id',
     contract: contract('simulation_run', false,
-      `Run every scenario of a ready scenario set against a saved prompt: a simulated user plays each scenario against the prompt, then a judge grades the conversation against the scenario's success and failure criteria. Uses credits for the prompt's calls, the simulated user and the judge; confirm with the user first. Defaults to the set's own prompt and version; pass prompt_version_id (with prompt_id when it is another prompt's) to test another version. Returns the run: id, run_state (waiting or running, until completed, completed_with_errors, failed or stopped), source_dataset (the scenarios dataset) and rejected_rows (scenarios left out because they are incomplete).\n\n${READING_RUNS}`,
+      `COSTS CREDITS: run every scenario of a ready scenario set against a saved prompt. A simulated user plays each scenario against the prompt, then a judge grades the conversation against the scenario's success and failure criteria.\n\nAsk the user to type the set id to confirm the spend, and pass it as user_confirmation; the server refuses a mismatch and starts nothing. ${RUN_COST} Defaults to the set's own prompt and version; pass prompt_version_id (with prompt_id when it is another prompt's) to test another version. Returns the run: id, run_state (waiting or running, until completed, completed_with_errors, failed or stopped), source_dataset (the scenarios dataset) and rejected_rows (scenarios left out because they are incomplete).\n\n${READING_RUNS}`,
       {
         type: 'object',
         properties: {
           dataset_id: SCENARIO_SET_ID,
           prompt_id: { type: 'string', description: "A saved prompt's prompt_id. Default: the set's prompt." },
           prompt_version_id: { type: 'string', description: "A version's prompt_version_id. Default: the set's version for its own prompt, else the live version." },
+          user_confirmation: SPEND_CONFIRMATION('set id'),
         },
-        required: ['dataset_id'],
+        required: ['dataset_id', 'user_confirmation'],
       }),
   },
 };

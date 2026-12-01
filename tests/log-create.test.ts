@@ -3,17 +3,21 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../lib/shared/mcp-handler.js';
 import type { AuthenticatedClient } from '../lib/shared/client.js';
-import { SAMPLE_METADATA_KEY, SAMPLE_METADATA_VALUE } from '../lib/logs/create.js';
+import { SAMPLE_METADATA_KEY, SAMPLE_METADATA_VALUE, SIGN_IN_REFUSAL } from '../lib/logs/create.js';
+import { SERVER_INSTRUCTIONS } from '../lib/shared/instructions.js';
 
 type Reply = { status?: number; body: unknown };
 
-async function fixture(responses: Reply[]) {
+/** A backend sign-in token's shape: what an OAuth connection forwards. */
+const SIGN_IN_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJ1c2VyIjoxfQ.c2lnbmF0dXJl';
+
+async function fixture(responses: Reply[], token = 'fixture') {
   let index = 0;
   const fetch = vi.fn(async () => {
     const response = responses[Math.min(index++, responses.length - 1)];
     return new Response(JSON.stringify(response.body), { status: response.status ?? 200 });
   });
-  const auth = { auth: 'Bearer fixture', baseUrl: 'https://api.example.invalid', fetch } as unknown as AuthenticatedClient;
+  const auth = { auth: `Bearer ${token}`, baseUrl: 'https://api.example.invalid', fetch } as unknown as AuthenticatedClient;
   const [a, b] = InMemoryTransport.createLinkedPair();
   await createServer(auth).connect(b);
   const client = new Client({ name: 'log-create-test', version: '1' });
@@ -67,6 +71,20 @@ describe('log_create', () => {
       const { payload } = await runTool(client);
       expect(payload.is_stored).toBe(false);
       expect(payload.next_step).toContain('span_get');
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('on an OAuth sign-in, sends nothing and points to span_list', async () => {
+    const { client, fetch } = await fixture([{ status: 403, body: { detail: 'API key is invalid' } }], SIGN_IN_TOKEN);
+    try {
+      const { result } = await runTool(client);
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain(SIGN_IN_REFUSAL);
+      expect(result.content[0].text).toContain('span_list');
+      expect(fetch).not.toHaveBeenCalled();
+      expect(SERVER_INSTRUCTIONS).toContain('log_create (API key only');
     } finally {
       await client.close();
     }

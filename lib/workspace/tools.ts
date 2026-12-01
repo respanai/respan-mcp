@@ -53,7 +53,7 @@ RETURNS the claim with its new status and a message.`;
 
 const WORKSPACE_UPDATE_DESCRIPTION = `Change a workspace's settings: General (name), Data security (logs_retention_period_in_days, is_mfa_required) and Domains (domain_join_role). Send only the fields to change.
 
-A shorter retention window deletes older logs for good, so confirm it with the user. Turning on is_mfa_required is refused unless the caller has MFA set up, so they cannot lock themselves out. Plans and payment are never changed through this server.
+A shorter retention window deletes older logs for good. So any call with logs_retention_period_in_days needs user_confirmation: ask the user to type the new value (the number of days, or null), and pass it; the server refuses a mismatch and changes nothing. Turning on is_mfa_required is refused unless the caller has MFA set up, so they cannot lock themselves out. Plans and payment are never changed through this server.
 
 RETURNS the workspace.`;
 
@@ -151,8 +151,12 @@ export const WORKSPACE_ROUTES: Readonly<Record<string, BackendRoute>> = {
     requests: [{ method: 'PATCH', path: '/api/workspaces/{workspace}/', body: ['name', 'logs_retention_period_in_days', 'is_mfa_required', 'domain_join_role'] }],
     destructive: true,
     requires: WORKSPACE_ROLE.admin,
+    // Shortening retention deletes logs, so a retention change is typed back by the user.
+    confirm: 'logs_retention_period_in_days',
+    isConfirmingOnlyWhenGiven: true,
     contract: catalogContract('workspace_update', WORKSPACE_UPDATE_DESCRIPTION, {
       domain_join_role: { type: 'string', enum: ['member', 'guest'], description: 'The role a person approved through the verified domain joins as: member or guest.' },
+      user_confirmation: { type: 'string', description: 'Needed with logs_retention_period_in_days: the new value as the user typed it (days, or null).' },
     }),
   },
 };
