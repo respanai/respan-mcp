@@ -50,6 +50,8 @@ export interface BackendRoute {
   preview?: string;
   /** A boolean argument, never sent: when true, ask for one row and drop `results`, keeping the totals. */
   summaryOnly?: string;
+  /** The tool's own contract, for a tool the backend catalog does not define. */
+  contract?: BackendToolContract;
 }
 
 const SUMMARY_ONLY_PAGE_SIZE = 1;
@@ -188,7 +190,7 @@ function alignSchema(node: unknown, published: ReadonlySet<string>): unknown {
 
 /** The catalog contract narrowed to the arguments this route sends. */
 function routedContract(name: string, route: BackendRoute, published: ReadonlySet<string>): BackendToolContract {
-  const contract = BACKEND_TOOLS.get(name);
+  const contract = route.contract ?? BACKEND_TOOLS.get(name);
   if (!contract) throw new Error(`registerRoutedTools: '${name}' is not in lib/generated/backend-tools.json`);
   const sent = forwardedArgs(route);
   const { properties = {}, required = [], ...schema } = contract.inputSchema;
@@ -204,7 +206,7 @@ function routedContract(name: string, route: BackendRoute, published: ReadonlySe
 }
 
 function annotationsOf(name: string, route: BackendRoute): ToolAnnotations {
-  if (BACKEND_TOOLS.get(name)?.readOnly) return READ_ONLY_WORKSPACE_TOOL;
+  if ((route.contract ?? BACKEND_TOOLS.get(name))?.readOnly) return READ_ONLY_WORKSPACE_TOOL;
   return route.destructive ? DESTRUCTIVE_TOOL : ADDITIVE_WRITE_TOOL;
 }
 
