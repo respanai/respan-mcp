@@ -307,6 +307,7 @@ export function createMcpHandler(
         client: new RespanClient({
           environment: baseUrl,
           authorization: authHeader,
+          respanApiKey: backendCredential,
           ...(oauthAccess ? { fetch: trackedFetch } : {}),
         }),
         auth: authHeader,
