@@ -1,0 +1,45 @@
+# Dependabot version updates.
+# Policy: weekly (Monday 06:00 UTC); minor + patch bumps grouped into one PR per
+# ecosystem; majors left ungrouped so each opens its own PR; at most 5 open
+# version-update PRs per ecosystem. A new release waits 7 days before it is
+# proposed (hijacked releases are usually pulled within days).
+# Security-update PRs are a separate repo setting
+# (Settings -> Code security -> Dependabot security updates) and ignore the
+# schedule, grouping and cooldown.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      npm-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
