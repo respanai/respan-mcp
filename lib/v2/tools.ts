@@ -51,7 +51,8 @@ function fillPath(tool: V2ToolContract, args: Record<string, unknown>): string |
   for (const name of tool.pathParams) {
     const value = args[name];
     if (value === undefined || value === null || String(value).trim() === '') return { error: `Missing required path argument: ${name}.` };
-    if (/[/:]/.test(String(value))) return { error: `Invalid ${name}: it must not contain '/' or ':'.` };
+    // '.' and '..' would be resolved away by URL parsing, reaching another path.
+    if (/[/:]/.test(String(value)) || /^\.\.?$/.test(String(value))) return { error: `Invalid ${name}: it must not contain '/' or ':', or be '.' or '..'.` };
     path = path.replace(`{${name}}`, encodeURIComponent(String(value)));
   }
   return path;
@@ -118,7 +119,8 @@ export async function callV2Tool(
       : 'Respan could not be reached, so whether this change happened is unknown. Read the current state before calling again.');
   }
   const text = await response.text();
-  if (!response.ok) return errorText(text || `HTTP ${response.status}`);
+  // A problem+json body is short; only a stray HTML error page can be long.
+  if (!response.ok) return errorText(text.slice(0, V2_RESULT_MAX_CHARS) || `HTTP ${response.status}`);
   const maxChars = tool.isLargeResult ? V2_LARGE_RESULT_MAX_CHARS : V2_RESULT_MAX_CHARS;
   let parsed: unknown = null;
   try { parsed = text ? JSON.parse(text) : null; } catch { /* not JSON: passed through as text */ }
