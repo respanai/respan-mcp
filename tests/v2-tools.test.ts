@@ -191,6 +191,13 @@ describe('callV2Tool', () => {
     expect(JSON.parse(String(init.body))).toEqual({ name: 'renamed' });
   });
 
+  it('refuses a path argument that would resolve to another path', async () => {
+    const fetchMock = vi.fn();
+    const result = await callV2Tool(client(API_KEY, fetchMock as any), toolNamed('prompts_retrieve'), { id: '..' }, async () => undefined);
+    expect(result.isError).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('trims a list page past the budget and clears its cursor', async () => {
     const rows = Array.from({ length: 50 }, (_, i) => ({ id: i, text: 'x'.repeat(1_000) }));
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: rows, next_cursor: 'c2' })));
