@@ -13,8 +13,6 @@
     { "source": "/auth", "destination": "/api/auth" },
     { "source": "/login", "destination": "/login.html" },
     { "source": "/.well-known/oauth-protected-resource/mcp/readonly", "destination": "/api/well-known/oauth-protected-resource-readonly" },
-    { "source": "/.well-known/oauth-protected-resource/mcp/v2/readonly", "destination": "/api/well-known/oauth-protected-resource-v2-readonly" },
-    { "source": "/.well-known/oauth-protected-resource/mcp/v2", "destination": "/api/well-known/oauth-protected-resource-v2" },
     { "source": "/.well-known/oauth-protected-resource/mcp/enterprise/readonly", "destination": "/api/well-known/oauth-protected-resource-enterprise-readonly" },
     { "source": "/.well-known/oauth-protected-resource/mcp", "destination": "/api/well-known/oauth-protected-resource" },
     { "source": "/.well-known/oauth-protected-resource/mcp/enterprise", "destination": "/api/well-known/oauth-protected-resource-enterprise" },
@@ -119,12 +117,6 @@
       "maxDuration": 10
     },
     "api/well-known/oauth-protected-resource-enterprise-readonly.ts": {
-      "maxDuration": 10
-    },
-    "api/well-known/oauth-protected-resource-v2.ts": {
-      "maxDuration": 10
-    },
-    "api/well-known/oauth-protected-resource-v2-readonly.ts": {
       "maxDuration": 10
     },
     "api/well-known/oauth-authorization-server.ts": {

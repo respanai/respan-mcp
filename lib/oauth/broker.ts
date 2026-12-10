@@ -177,10 +177,10 @@ export class OAuthBroker {
     transaction: PendingAuthorization;
   }> {
     const realmConfig = this.dependencies.config.realms[input.realm];
-    // A read-only URL asks for read scope only. Every URL's token is bound to
-    // the canonical resource so it works on all of the realm's URLs.
-    const isReadOnlyResource = this.isReadOnlyResource(input.realm, input.resource);
-    const resource = this.canonicalResource(input.realm, input.resource) || realmConfig.resource;
+    // The read-only URL asks for read scope only, and its token is bound to
+    // the canonical resource so it works on both URLs.
+    const isReadOnlyResource = input.resource === realmConfig.readOnlyResource;
+    const resource = isReadOnlyResource ? realmConfig.resource : input.resource || realmConfig.resource;
     if (resource !== realmConfig.resource) {
       throw new OAuthRequestError('invalid_request', 400, 'Invalid OAuth resource');
     }
@@ -402,21 +402,10 @@ export class OAuthBroker {
     return records.pair;
   }
 
-  /** Maps a realm's read-only URL and its aliases to its canonical resource; others pass through. */
+  /** Maps a realm's read-only URL to its canonical resource; others pass through. */
   private canonicalResource(realm: OAuthRealm, resource: string | undefined): string | undefined {
     const realmConfig = this.dependencies.config.realms[realm];
-    const isAlias = resource !== undefined && (
-      resource === realmConfig.readOnlyResource
-      || realmConfig.resourceAliases.includes(resource)
-      || realmConfig.readOnlyResourceAliases.includes(resource)
-    );
-    return isAlias ? realmConfig.resource : resource;
-  }
-
-  private isReadOnlyResource(realm: OAuthRealm, resource: string | undefined): boolean {
-    const realmConfig = this.dependencies.config.realms[realm];
-    return resource !== undefined
-      && (resource === realmConfig.readOnlyResource || realmConfig.readOnlyResourceAliases.includes(resource));
+    return resource === realmConfig.readOnlyResource ? realmConfig.resource : resource;
   }
 
   /**
@@ -428,7 +417,7 @@ export class OAuthBroker {
     resource: string | undefined,
     scope: string | undefined,
   ): boolean {
-    if (!this.isReadOnlyResource(realm, resource)) return false;
+    if (resource !== this.dependencies.config.realms[realm].readOnlyResource) return false;
     return scope === undefined || hasWriteScope(scope);
   }
 
