@@ -10,12 +10,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { AuthenticatedClient } from '../shared/client.js';
-import { isSignInSession, requireClient } from '../shared/client.js';
+import { isSignInSession, rawFetch, requireClient } from '../shared/client.js';
 import { toZodShape, type JsonSchema } from '../generated/schema-to-zod.js';
 import { ADDITIVE_WRITE_TOOL, DESTRUCTIVE_TOOL, addAnnotationTitles, removeWriteTools } from '../shared/tool-policy.js';
 import { READ_ONLY_WORKSPACE_TOOL } from '../shared/tool-result.js';
 import { instrumentToolCalls, type TelemetryContext } from '../shared/telemetry.js';
-import { registerProjectTools } from '../account/projects.js';
+import { CURRENT_PROJECT_PATH, registerProjectTools } from '../account/projects.js';
 import { IF_MATCH_ARG, type V2Catalog, type V2ToolContract } from './compile.js';
 import catalog from '../generated/v2-tools.json' with { type: 'json' };
 
@@ -26,7 +26,6 @@ export const V2_RESULT_MAX_CHARS = 30_000;
 export const V2_LARGE_RESULT_MAX_CHARS = 200_000;
 const NARROWING_QUERY_PARAMS = ['limit', 'cursor', 'page', 'expand'];
 const PROJECT_ID_HEADER = 'X-Respan-Project-Id';
-const CURRENT_PROJECT_PATH = '/auth/current-organization/';
 const WORKSPACE_PATH = /^\/v2\/workspaces(\/|$)/;
 const ACCEPT = 'application/json, application/problem+json';
 
@@ -137,22 +136,14 @@ export async function callV2Tool(
 function projectResolver(client: AuthenticatedClient): () => Promise<string | undefined> {
   if (!isSignInSession(client)) return async () => undefined;
   let pending: Promise<string | undefined> | undefined;
-  return () => {
-    pending ??= (async () => {
-      try {
-        const response = await (client.fetch ?? fetch)(new URL(CURRENT_PROJECT_PATH, client.baseUrl).toString(), {
-          headers: { Authorization: client.auth, Accept: 'application/json' },
-        });
-        if (!response.ok) return undefined;
-        const current = await response.json() as { unique_organization_id?: unknown };
-        return typeof current.unique_organization_id === 'string' ? current.unique_organization_id : undefined;
-      } catch {
-        // Without the header the backend keeps the sign-in's active project.
-        return undefined;
-      }
-    })();
-    return pending;
-  };
+  // Without the header (or when the read fails) the backend keeps the sign-in's active project.
+  return () => pending ??= rawFetch(client, CURRENT_PROJECT_PATH, { method: 'GET' }).then(
+    (current) => {
+      const id = (current as { unique_organization_id?: unknown } | null)?.unique_organization_id;
+      return typeof id === 'string' ? id : undefined;
+    },
+    () => undefined,
+  );
 }
 
 export function registerV2Tools(server: McpServer, client: AuthenticatedClient | null): void {
