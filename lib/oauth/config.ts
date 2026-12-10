@@ -14,6 +14,13 @@ export type RealmConfig = {
    * `resource` with read scope only, so they stay read-only on either URL.
    */
   readOnlyResource: string;
+  /**
+   * Other URLs of the realm's server (the API v2 tool surface). Tokens
+   * authorized for them are bound to `resource` too, so one sign-in works on
+   * every URL of the realm; a read-only alias asks for read scope only.
+   */
+  resourceAliases: readonly string[];
+  readOnlyResourceAliases: readonly string[];
   backendBaseUrl: string;
 };
 
@@ -125,6 +132,8 @@ export function loadOAuthConfig(
         authorizationPath: '/authorize',
         resourceMetadataPath: '/.well-known/oauth-protected-resource',
         readOnlyResource: `${publicBaseUrl}/mcp/readonly`,
+        resourceAliases: [`${publicBaseUrl}/mcp/v2`],
+        readOnlyResourceAliases: [`${publicBaseUrl}/mcp/v2/readonly`],
         backendBaseUrl: withoutTrailingSlash(values.RESPAN_API_BASE_URL),
       },
       enterprise: {
@@ -133,6 +142,8 @@ export function loadOAuthConfig(
         authorizationPath: '/authorize/enterprise',
         resourceMetadataPath: '/.well-known/oauth-protected-resource/enterprise',
         readOnlyResource: `${publicBaseUrl}/mcp/enterprise/readonly`,
+        resourceAliases: [],
+        readOnlyResourceAliases: [],
         backendBaseUrl: withoutTrailingSlash(values.RESPAN_ENTERPRISE_API_BASE_URL),
       },
     },
