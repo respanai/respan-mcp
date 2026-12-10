@@ -26,6 +26,7 @@ import { getOAuthConfig, type OAuthRealm } from '../oauth/config.js';
 import { InvalidAccessTokenError } from '../oauth/errors.js';
 import { isReadOnlySession, MCP_READ_SCOPE, MCP_WRITE_SCOPE, SUPPORTED_SCOPES } from '../oauth/scopes.js';
 import { getSessionStore } from '../oauth/store-factory.js';
+import { createV2Server } from '../v2/tools.js';
 import { SessionStoreUnavailableError } from '../oauth/store.js';
 import {
   DisallowedBackendUrlError,
@@ -232,6 +233,11 @@ function sendWebResponse(
 export type McpHandlerOptions = {
   /** A /readonly URL: read-only tools only, whatever the credential allows. */
   readOnlyEndpointPath?: string;
+  /**
+   * 'v2' serves the API v2 tools (lib/v2/tools.ts) in place of the classic
+   * surface. Its names are operationIds, so old names are not rewritten.
+   */
+  surface?: 'v1' | 'v2';
 };
 
 export function createMcpHandler(
@@ -312,8 +318,9 @@ export function createMcpHandler(
         ...(oauthAccess ? { fetch: trackedFetch } : {}),
       };
       const enabledToolsHeader = req.headers['respan-enabled-tools'] as string | undefined;
+      const isV2 = options.surface === 'v2';
       const enabledTools = enabledToolsHeader
-        ? new Set(enabledToolsHeader.split(',').map((tool) => resolveToolName(tool.trim())).filter(Boolean))
+        ? new Set(enabledToolsHeader.split(',').map((tool) => (isV2 ? tool.trim() : resolveToolName(tool.trim()))).filter(Boolean))
         : undefined;
 
       // API keys carry their own permissions, enforced by the backend; only a
@@ -322,9 +329,11 @@ export function createMcpHandler(
         || (oauthAccess ? isReadOnlySession(oauthAccess.session.scope) : false);
       const telemetry = telemetryContext(realm, bearer, req.headers);
       const isListingAll = isListingAllTools(req.headers['respan-tool-list'] as string | undefined);
-      const server = createServer(authenticatedClient, enabledTools, telemetry, isReadOnly, isListingAll);
-      noteAliasedCalls(telemetry, req.body);
-      const renamedTools = rewriteToolCallNames(req.body);
+      const server = isV2
+        ? createV2Server(authenticatedClient, { enabledTools, telemetry, isReadOnly })
+        : createServer(authenticatedClient, enabledTools, telemetry, isReadOnly, isListingAll);
+      if (!isV2) noteAliasedCalls(telemetry, req.body);
+      const renamedTools = isV2 ? [] : rewriteToolCallNames(req.body);
       const blockedCalls = hiddenWriteToolCalls(server, req.body);
       if (blockedCalls) {
         const responses = blockedCalls.map(({ id, name }) => ({

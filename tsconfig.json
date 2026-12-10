@@ -22,6 +22,8 @@
     "api/mcp/enterprise.ts",
     "api/mcp/readonly.ts",
     "api/mcp/enterprise-readonly.ts",
+    "api/mcp/v2.ts",
+    "api/mcp/v2-readonly.ts",
     "api/mcp/docs.ts",
     "api/well-known/**/*"
   ],

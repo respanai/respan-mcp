@@ -4,6 +4,8 @@
   "outputDirectory": "dist/client",
   "rewrites": [
     { "source": "/mcp", "destination": "/api/mcp" },
+    { "source": "/mcp/v2", "destination": "/api/mcp/v2" },
+    { "source": "/mcp/v2/readonly", "destination": "/api/mcp/v2-readonly" },
     { "source": "/mcp/readonly", "destination": "/api/mcp/readonly" },
     { "source": "/mcp/enterprise/readonly", "destination": "/api/mcp/enterprise-readonly" },
     { "source": "/mcp/enterprise", "destination": "/api/mcp/enterprise" },
@@ -11,6 +13,8 @@
     { "source": "/auth", "destination": "/api/auth" },
     { "source": "/login", "destination": "/login.html" },
     { "source": "/.well-known/oauth-protected-resource/mcp/readonly", "destination": "/api/well-known/oauth-protected-resource-readonly" },
+    { "source": "/.well-known/oauth-protected-resource/mcp/v2/readonly", "destination": "/api/well-known/oauth-protected-resource-v2-readonly" },
+    { "source": "/.well-known/oauth-protected-resource/mcp/v2", "destination": "/api/well-known/oauth-protected-resource-v2" },
     { "source": "/.well-known/oauth-protected-resource/mcp/enterprise/readonly", "destination": "/api/well-known/oauth-protected-resource-enterprise-readonly" },
     { "source": "/.well-known/oauth-protected-resource/mcp", "destination": "/api/well-known/oauth-protected-resource" },
     { "source": "/.well-known/oauth-protected-resource/mcp/enterprise", "destination": "/api/well-known/oauth-protected-resource-enterprise" },
@@ -93,6 +97,12 @@
     "api/mcp/enterprise-readonly.ts": {
       "maxDuration": 800
     },
+    "api/mcp/v2.ts": {
+      "maxDuration": 800
+    },
+    "api/mcp/v2-readonly.ts": {
+      "maxDuration": 800
+    },
     "api/mcp/docs.ts": {
       "maxDuration": 30
     },
@@ -109,6 +119,12 @@
       "maxDuration": 10
     },
     "api/well-known/oauth-protected-resource-enterprise-readonly.ts": {
+      "maxDuration": 10
+    },
+    "api/well-known/oauth-protected-resource-v2.ts": {
+      "maxDuration": 10
+    },
+    "api/well-known/oauth-protected-resource-v2-readonly.ts": {
       "maxDuration": 10
     },
     "api/well-known/oauth-authorization-server.ts": {
