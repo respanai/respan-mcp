@@ -1,7 +1,8 @@
 // scripts/emit-v2-tools.ts
 //
 // Writes lib/generated/v2-tools.json, the /mcp/v2 tool catalog, from the API
-// v2 spec and lib/v2/overlay.ts.
+// v2 spec and lib/v2/overlay.ts: one tool per line, so `git diff` names the
+// tools a spec change touched.
 //
 //   npm run v2:emit -- --spec <path to api_v2/openapi.json | URL>
 //   npm run v2:check -- --spec <...>   exits 1 when the committed catalog differs
@@ -31,14 +32,13 @@ export function buildCatalog(specText: string): V2Catalog {
   };
 }
 
-export function serializeCatalog(catalog: V2Catalog): string {
-  return `${JSON.stringify(catalog, null, 2)}\n`;
+export function serializeCatalog({ specSha256, tools }: V2Catalog): string {
+  return `{"specSha256":${JSON.stringify(specSha256)},"tools":[\n${tools.map((tool) => JSON.stringify(tool)).join(',\n')}\n]}\n`;
 }
 
 async function main(argv: string[]): Promise<number> {
-  const specIndex = argv.indexOf('--spec');
-  const source = specIndex === -1 ? undefined : argv[specIndex + 1];
-  if (!source) {
+  const source = argv[argv.indexOf('--spec') + 1];
+  if (!argv.includes('--spec') || !source) {
     console.error('Usage: emit-v2-tools --spec <path|url> [--check]');
     return 2;
   }
@@ -48,18 +48,11 @@ async function main(argv: string[]): Promise<number> {
     console.log(`Wrote ${CATALOG_PATH}`);
     return 0;
   }
-  const current = readFileSync(CATALOG_PATH, 'utf8');
-  if (current === next) {
+  if (readFileSync(CATALOG_PATH, 'utf8') === next) {
     console.log('lib/generated/v2-tools.json matches the spec.');
     return 0;
   }
-  const before = new Map((JSON.parse(current) as V2Catalog).tools.map((tool) => [tool.name, JSON.stringify(tool)]));
-  for (const tool of (JSON.parse(next) as V2Catalog).tools) {
-    if (before.get(tool.name) !== JSON.stringify(tool)) console.error(`changed: ${tool.name}`);
-    before.delete(tool.name);
-  }
-  for (const name of before.keys()) console.error(`removed: ${name}`);
-  console.error('lib/generated/v2-tools.json is stale: run npm run v2:emit with the same --spec.');
+  console.error('lib/generated/v2-tools.json is stale: run npm run v2:emit with the same --spec, then git diff it.');
   return 1;
 }
 

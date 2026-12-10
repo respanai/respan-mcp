@@ -31,67 +31,29 @@ const write = (operationId: string, extra: Partial<V2ToolSpec> = {}): V2ToolSpec
 
 export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   // API keys (create and rotate answer with the key itself: not exposed)
-  read('api_keys_list'),
-  read('api_keys_retrieve'),
-  write('api_keys_partial_update'),
-  write('api_keys_destroy'),
+  read('api_keys_list'), read('api_keys_retrieve'), write('api_keys_partial_update'), write('api_keys_destroy'),
   // Prompts and prompt versions
-  read('prompts_list'),
-  read('prompts_retrieve'),
-  write('prompts_create'),
-  write('prompts_partial_update'),
-  write('prompts_destroy'),
-  read('prompts_versions_list'),
-  read('prompts_versions_retrieve'),
-  write('prompts_versions_create'),
-  write('prompts_versions_partial_update'),
-  write('prompts_commit'),
-  write('prompts_deploy', { isDestructive: true }),
-  // Behaviors and backfills
-  read('behaviors_list'),
-  read('behaviors_retrieve'),
-  write('behaviors_create'),
-  write('behaviors_partial_update'),
-  write('behaviors_destroy'),
-  // Drafting helpers: they save nothing, but they are POSTs that call a model.
-  write('behaviors_suggest'),
-  write('behaviors_analyze'),
-  write('behaviors_test'),
-  write('behaviors_score'),
-  read('behavior_backfills_list'),
-  read('behavior_backfills_retrieve'),
-  write('behavior_backfills_create'),
+  read('prompts_list'), read('prompts_retrieve'), write('prompts_create'), write('prompts_partial_update'), write('prompts_destroy'),
+  read('prompts_versions_list'), read('prompts_versions_retrieve'), write('prompts_versions_create'), write('prompts_versions_partial_update'),
+  write('prompts_commit'), write('prompts_deploy', { isDestructive: true }),
+  // Behaviors and backfills. The drafting helpers (suggest, analyze, test,
+  // score) save nothing, but they are POSTs that call a model.
+  read('behaviors_list'), read('behaviors_retrieve'), write('behaviors_create'), write('behaviors_partial_update'), write('behaviors_destroy'),
+  write('behaviors_suggest'), write('behaviors_analyze'), write('behaviors_test'), write('behaviors_score'),
+  read('behavior_backfills_list'), read('behavior_backfills_retrieve'), write('behavior_backfills_create'),
   write('behavior_backfills_cancel', { isDestructive: true }),
   // Provider keys (credentials are written in the dashboard; answers are masked)
-  read('provider_keys_list'),
-  read('provider_keys_retrieve'),
-  write('provider_keys_test'),
-  // Models and model families
-  read('models_list'),
-  read('models_retrieve'),
-  read('model_families_list'),
-  // Limit policies
-  read('limit_policies_list'),
-  read('limit_policies_retrieve'),
+  read('provider_keys_list'), read('provider_keys_retrieve'), write('provider_keys_test'),
+  // Models, model families and limit policies
+  read('models_list'), read('models_retrieve'), read('model_families_list'),
+  read('limit_policies_list'), read('limit_policies_retrieve'),
   // Traces, sessions and topics
-  read('traces_retrieve', { isLargeResult: true }),
-  write('traces_partial_update'),
-  write('traces_destroy'),
-  read('sessions_retrieve', { isLargeResult: true }),
-  write('sessions_partial_update'),
-  read('topics_list'),
-  read('topics_retrieve'),
+  read('traces_retrieve', { isLargeResult: true }), write('traces_partial_update'), write('traces_destroy'),
+  read('sessions_retrieve', { isLargeResult: true }), write('sessions_partial_update'),
+  read('topics_list'), read('topics_retrieve'),
   // Errors and incidents
-  read('error_groups_list'),
-  read('error_groups_retrieve'),
-  write('error_groups_resolve'),
-  write('error_groups_ignore'),
-  write('error_groups_reopen'),
-  read('incidents_list'),
-  read('incidents_retrieve'),
-  write('incidents_partial_update'),
-  write('incidents_acknowledge'),
-  write('incidents_unacknowledge'),
+  read('error_groups_list'), read('error_groups_retrieve'), write('error_groups_resolve'), write('error_groups_ignore'), write('error_groups_reopen'),
+  read('incidents_list'), read('incidents_retrieve'), write('incidents_partial_update'), write('incidents_acknowledge'), write('incidents_unacknowledge'),
   // TODO(RQL): POST /v2/queries (read-only in effect, but a POST: it needs an
   // explicit read-only exception here) and GET /v2/queries/schema join this
   // list once they are in the v2 spec, named by their operationIds.

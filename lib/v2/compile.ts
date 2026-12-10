@@ -70,7 +70,7 @@ function isReadOnlyProperty(schema: Json, root: Json): boolean {
 }
 
 /** `schema` with local $refs resolved and OpenAPI-only keys dropped. */
-export function resolveSchema(schema: Json, root: Json, isBody = false, seen: ReadonlySet<string> = new Set()): Json {
+function resolveSchema(schema: Json, root: Json, isBody = false, seen: ReadonlySet<string> = new Set()): Json {
   if (Array.isArray(schema)) return schema.map((item) => resolveSchema(item, root, isBody, seen));
   if (!schema || typeof schema !== 'object') return schema;
   if (typeof schema.$ref === 'string') {
@@ -169,27 +169,18 @@ function compileOperation(spec: V2ToolSpec, method: string, path: string, operat
   };
 }
 
-/** Every operation in `spec`, by operationId. */
-export function indexOperations(spec: Json): Map<string, { method: string; path: string; operation: Json }> {
-  const index = new Map<string, { method: string; path: string; operation: Json }>();
-  for (const [path, item] of Object.entries(spec.paths ?? {}) as [string, Json][]) {
-    for (const method of HTTP_METHODS) {
-      const operation = item?.[method];
-      if (operation?.operationId) index.set(operation.operationId, { method, path, operation });
-    }
-  }
-  return index;
-}
-
 /** The overlay's operations compiled against `spec`; throws on any overlay entry the spec lacks. */
 export function compileV2Tools(spec: Json, overlay: readonly V2ToolSpec[]): V2ToolContract[] {
-  const index = indexOperations(spec);
+  const index = new Map<string, [method: string, path: string, operation: Json]>();
+  for (const [path, item] of Object.entries(spec.paths ?? {}) as [string, Json][]) {
+    for (const method of HTTP_METHODS) if (item?.[method]?.operationId) index.set(item[method].operationId, [method, path, item[method]]);
+  }
   const seen = new Set<string>();
   return overlay.map((entry) => {
     if (seen.has(entry.operationId)) throw new Error(`Duplicate overlay entry ${entry.operationId}`);
     seen.add(entry.operationId);
     const found = index.get(entry.operationId);
     if (!found) throw new Error(`Overlay operationId ${entry.operationId} is not in the v2 spec`);
-    return compileOperation(entry, found.method, found.path, found.operation, spec);
+    return compileOperation(entry, ...found, spec);
   });
 }

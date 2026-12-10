@@ -7,7 +7,7 @@ import { ADDITIVE_WRITE_TOOL } from "../shared/tool-policy.js";
 import { READ_ONLY_WORKSPACE_TOOL } from "../shared/tool-result.js";
 
 const TEAMS_PATH = "/auth/teams/";
-const CURRENT_PROJECT_PATH = "/auth/current-organization/";
+export const CURRENT_PROJECT_PATH = "/auth/current-organization/";
 
 /** One row of `GET /auth/teams/`, narrowed to what these tools use. */
 type TeamRow = {
