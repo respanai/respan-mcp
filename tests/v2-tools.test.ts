@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import v2Handler from '../api/mcp/v2.js';
 import v2ReadOnlyHandler from '../api/mcp/v2-readonly.js';
-import { resetOAuthConfigForTests } from '../lib/oauth/config.js';
+import v2ResourceMetadata from '../api/well-known/oauth-protected-resource-v2.js';
+import v2ReadOnlyResourceMetadata from '../api/well-known/oauth-protected-resource-v2-readonly.js';
+import { OAuthBroker } from '../lib/oauth/broker.js';
+import { loadOAuthConfig, resetOAuthConfigForTests } from '../lib/oauth/config.js';
 import { InMemorySessionStore } from '../lib/oauth/memory-store.js';
 import { resetSessionStoreForTests, setSessionStoreForTests } from '../lib/oauth/store-factory.js';
 import { compileV2Tools, publicText } from '../lib/v2/compile.js';
@@ -161,6 +164,36 @@ describe('/mcp/v2', () => {
     const names = (await listTools(v2ReadOnlyHandler, JWT, '/mcp/v2/readonly')).map((tool) => tool.name);
     const reads = V2_TOOLS.filter((tool) => tool.isReadOnly).map((tool) => tool.name);
     expect(names.sort()).toEqual([...reads, 'project_list'].sort());
+  });
+});
+
+describe('/mcp/v2 sign-in', () => {
+  const start = (resource: string) => new OAuthBroker({
+    config: loadOAuthConfig({ ...process.env, MCP_PUBLIC_BASE_URL: 'https://mcp.respan.ai' }),
+    store: new InMemorySessionStore(),
+  }).startAuthorization({
+    realm: 'platform', clientId: 'enc_client', clientName: 'v2', redirectUri: 'http://127.0.0.1/callback',
+    clientState: 'state', codeChallenge: 'c'.repeat(43), resource,
+  });
+
+  it('binds /mcp/v2 tokens to the realm resource, and /mcp/v2/readonly to read scope', async () => {
+    const full = await start('https://mcp.respan.ai/mcp/v2');
+    expect(full.transaction.resource).toBe('https://mcp.respan.ai/mcp');
+    expect(full.transaction.requestedScope).not.toBe('mcp:read');
+    const readOnly = await start('https://mcp.respan.ai/mcp/v2/readonly');
+    expect(readOnly.transaction.resource).toBe('https://mcp.respan.ai/mcp');
+    expect(readOnly.transaction.requestedScope).toBe('mcp:read');
+    await expect(start('https://mcp.respan.ai/mcp/v3')).rejects.toThrow(/Invalid OAuth resource/);
+  });
+
+  it('publishes resource metadata for each v2 URL', () => {
+    process.env.MCP_PUBLIC_BASE_URL = 'https://mcp.respan.ai';
+    const full = new MockResponse();
+    v2ResourceMetadata({ method: 'GET' } as any, full as any);
+    expect(full.body.resource).toBe('https://mcp.respan.ai/mcp/v2');
+    const readOnly = new MockResponse();
+    v2ReadOnlyResourceMetadata({ method: 'GET' } as any, readOnly as any);
+    expect(readOnly.body).toMatchObject({ resource: 'https://mcp.respan.ai/mcp/v2/readonly', scopes_supported: ['mcp:read'] });
   });
 });
 
