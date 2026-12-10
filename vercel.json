@@ -4,6 +4,8 @@
   "outputDirectory": "dist/client",
   "rewrites": [
     { "source": "/mcp", "destination": "/api/mcp" },
+    { "source": "/mcp/v2", "destination": "/api/mcp/v2" },
+    { "source": "/mcp/v2/readonly", "destination": "/api/mcp/v2-readonly" },
     { "source": "/mcp/readonly", "destination": "/api/mcp/readonly" },
     { "source": "/mcp/enterprise/readonly", "destination": "/api/mcp/enterprise-readonly" },
     { "source": "/mcp/enterprise", "destination": "/api/mcp/enterprise" },
@@ -91,6 +93,12 @@
       "maxDuration": 800
     },
     "api/mcp/enterprise-readonly.ts": {
+      "maxDuration": 800
+    },
+    "api/mcp/v2.ts": {
+      "maxDuration": 800
+    },
+    "api/mcp/v2-readonly.ts": {
       "maxDuration": 800
     },
     "api/mcp/docs.ts": {
