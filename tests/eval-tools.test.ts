@@ -85,7 +85,7 @@ describe('dataset tools the eval flow needs', () => {
 
   it('estimates a run with a comma list of models', () => {
     expect(buildRequest(BACKEND_ROUTES.dataset_version_estimate, { dataset_id: 'ds', models: ['a', 'b'], sample_size: 3 }))
-      .toMatchObject({ method: 'GET', path: '/api/datasets/ds/versions/estimate/', query: { models: 'a,b', sample_size: 3 } });
+      .toMatchObject({ method: 'GET', path: '/api/datasets/ds/versions/estimations/', query: { models: 'a,b', sample_size: 3 } });
   });
 
   it('cancels a run as the agent does', () => {

@@ -158,7 +158,7 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   dataset_version_cancel: { requests: [{ method: 'PATCH', path: '/api/datasets/{dataset_id}/run/', body: ['const:status=stopped'] }], destructive: true, confirm: 'dataset_id', contract: catalogContract('dataset_version_cancel', DATASET_VERSION_CANCEL_DESCRIPTION) },
   dataset_version_comparison_get: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/versions/comparison/', query: ['version_ids', 'baseline_version_id', 'row_filter', 'sort', 'page', 'page_size'] }], summaryOnly: 'is_summary_only' },
   dataset_version_create: { requests: [{ method: 'POST', path: '/api/datasets/{dataset_id}/versions/', body: ['workflow', 'name', 'behavior_settings', 'sample_size'] }], destructive: true, confirm: 'dataset_id', contract: catalogContract('dataset_version_create', DATASET_VERSION_CREATE_DESCRIPTION) },
-  dataset_version_estimate: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/versions/estimate/', query: ['models', 'sample_size'] }] },
+  dataset_version_estimate: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/versions/estimations/', query: ['models', 'sample_size'] }] },
   dataset_version_get: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/versions/{version_id}/' }] },
   dataset_version_list: { requests: [{ method: 'GET', path: '/api/datasets/{dataset_id}/versions/', query: ['page', 'page_size'] }] },
   dataset_update: { requests: [{ method: 'PATCH', path: '/api/datasets/{dataset_id}/', body: ['name', 'description', 'starred', 'behavior_settings'] }] },
