@@ -91,7 +91,10 @@ export async function rawFetch(
 export interface RawFetchInit {
   method?: string;
   body?: unknown;
-  query?: Record<string, string | number | boolean | undefined>;
+  /** A list value is sent repeated: `?tag=a&tag=b`. */
+  query?: Record<string, string | number | boolean | readonly string[] | undefined>;
+  /** Extra request headers (e.g. If-Match); Content-Type and Authorization are always set. */
+  headers?: Record<string, string>;
 }
 
 /** rawFetch, also returning the response headers (e.g. the gateway's log id). */
@@ -102,12 +105,14 @@ export async function rawFetchWithHeaders(
 ): Promise<{ body: unknown; headers: Headers }> {
   const parsedUrl = new URL(path, client.baseUrl);
   for (const [key, value] of Object.entries(init.query ?? {})) {
-    if (value !== undefined) parsedUrl.searchParams.set(key, String(value));
+    if (value === undefined) continue;
+    for (const item of Array.isArray(value) ? value : [value]) parsedUrl.searchParams.append(key, String(item));
   }
   const url = parsedUrl.toString();
   const res = await (client.fetch ?? fetch)(url, {
     method: init.method || 'POST',
     headers: {
+      ...init.headers,
       'Content-Type': 'application/json',
       Authorization: client.auth,
     },

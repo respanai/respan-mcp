@@ -10,6 +10,7 @@ import { BACKEND_ROUTES } from '../lib/shared/backend-routes.js';
 import { buildRequest, registerRoutedTools } from '../lib/shared/backend-route.js';
 import { BACKEND_TOOLS } from '../lib/shared/backend-tool.js';
 import type { AuthenticatedClient } from '../lib/shared/client.js';
+import { createServer } from '../lib/shared/mcp-handler.js';
 
 const BEHAVIOR_TOOLS = ['dataset_eval_run'];
 
@@ -200,5 +201,87 @@ describe('legacy experiments', () => {
     for (const name of ['experiment_list', 'experiment_get', 'experiment_log_list', 'experiment_log_summary']) {
       expect(BACKEND_TOOLS.has(name)).toBe(true);
     }
+  });
+});
+
+// Evaluator definitions are one API: graders (LLM, code and human evaluators)
+// and custom behaviors are both /v2/evaluators rows, told apart by `kind`.
+describe('graders on the evaluator API', () => {
+  it('lists the evaluator kinds only, in page mode, with ids repeated', () => {
+    expect(buildRequest(BACKEND_ROUTES.grader_list, { page: 2, page_size: 20, id: ['g1', 'g2'] })).toEqual({
+      method: 'GET', path: '/v2/evaluators', query: { kind: 'llm,code,human', page: 2, limit: 20, id: ['g1', 'g2'] }, body: undefined,
+    });
+  });
+
+  it('creates a code grader by default, sending type as kind and starred as is_starred', () => {
+    expect(buildRequest(BACKEND_ROUTES.grader_create, { name: 'n', score_value_type: 'boolean', code_config: { eval_code_snippet: 'x' }, starred: true }).body)
+      .toEqual({ kind: 'code', name: 'n', score_value_type: 'boolean', code_config: { eval_code_snippet: 'x' }, is_starred: true });
+    expect(buildRequest(BACKEND_ROUTES.grader_create, { name: 'n', score_value_type: 'boolean', type: 'llm' }).body).toMatchObject({ kind: 'llm' });
+  });
+
+  it('reads, commits, runs and lists versions by the grader id', () => {
+    expect(buildRequest(BACKEND_ROUTES.grader_get, { grader_id: 'g1' })).toMatchObject({ method: 'GET', path: '/v2/evaluators/g1' });
+    expect(buildRequest(BACKEND_ROUTES.grader_commit, { grader_id: 'g1', version_description: 'v' }))
+      .toMatchObject({ method: 'POST', path: '/v2/evaluators/g1:commit', body: { version_description: 'v' } });
+    expect(buildRequest(BACKEND_ROUTES.grader_run, { grader_id: 'g1', inputs: { input: 'a', output: 'b' }, version: 2 }))
+      .toMatchObject({ method: 'POST', path: '/v2/evaluators/g1:run', body: { inputs: { input: 'a', output: 'b' }, version: 2 } });
+    expect(buildRequest(BACKEND_ROUTES.grader_version_list, { grader_id: 'g1', page_size: 5 }))
+      .toMatchObject({ method: 'GET', path: '/v2/evaluators/g1/versions', query: { limit: 5 } });
+  });
+
+  it('drops the v1-only arguments from the schemas', async () => {
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createServer(null).connect(b);
+    const client = new Client({ name: 'grader-schema-test', version: '1' });
+    await client.connect(a);
+    try {
+      const names = ['grader_list', 'grader_update', 'grader_run', 'custom_behavior_suggest'];
+      const found = await client.callTool({ name: 'tool_search', arguments: { keywords: `select:${names.join(',')}` } });
+      const tools = JSON.parse((found.content as Array<{ text: string }>)[0].text).tools as Array<{ name: string; inputSchema: { properties?: object } }>;
+      const schema = (name: string) => Object.keys(tools.find((tool) => tool.name === name)!.inputSchema.properties ?? {}).sort();
+      expect(schema('grader_list')).toEqual(['id', 'page', 'page_size']);
+      expect(schema('grader_update')).not.toContain('configurations');
+      expect(schema('grader_run')).toContain('version');
+      expect(schema('custom_behavior_suggest')).toEqual(['agent_description', 'max_suggestions']);
+    } finally { await client.close(); }
+  });
+
+  it('edits a grader with the ETag its read returned, and explains a lost race', async () => {
+    const responses = [
+      new Response(JSON.stringify({ id: 'g1', name: 'n' }), { status: 200, headers: { ETag: '"v3"' } }),
+      new Response(JSON.stringify({ id: 'g1', name: 'renamed' }), { status: 200, headers: { ETag: '"v4"' } }),
+      new Response(JSON.stringify({ id: 'g1', name: 'renamed' }), { status: 200, headers: { ETag: '"v4"' } }),
+      new Response(JSON.stringify({ type: 'about:blank', title: 'Precondition Failed', status: 412, detail: 'The record changed.' }), { status: 412 }),
+    ];
+    const fetch = vi.fn(async () => responses.shift()!);
+    const auth = { auth: 'Bearer fixture', baseUrl: 'https://api.example.invalid/api', fetch } as unknown as AuthenticatedClient;
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createServer(auth).connect(b);
+    const client = new Client({ name: 'grader-etag-test', version: '1' });
+    await client.connect(a);
+    try {
+      const result = await client.callTool({ name: 'grader_update', arguments: { grader_id: 'g1', name: 'renamed' } });
+      expect(result.isError).toBeFalsy();
+      const [[readUrl, read], [writeUrl, write]] = fetch.mock.calls as unknown as [string, RequestInit][];
+      expect(readUrl).toBe('https://api.example.invalid/v2/evaluators/g1');
+      expect(read.method).toBe('GET');
+      expect(writeUrl).toBe('https://api.example.invalid/v2/evaluators/g1');
+      expect(write.method).toBe('PATCH');
+      expect((write.headers as Record<string, string>)['If-Match']).toBe('"v3"');
+      expect(JSON.parse(String(write.body))).toEqual({ name: 'renamed' });
+
+      const raced = await client.callTool({ name: 'grader_update', arguments: { grader_id: 'g1', name: 'again' } });
+      expect(raced.isError).toBe(true);
+      const text = (raced.content as Array<{ text: string }>)[0].text;
+      expect(text).toContain('The record changed.');
+      expect(text).toContain('Read it again with grader_get');
+    } finally { await client.close(); }
+  });
+});
+
+describe('custom behaviors on the evaluator API', () => {
+  it('lists behaviors by kind, one tag parameter per tag id', () => {
+    expect(buildRequest(BACKEND_ROUTES.custom_behavior_list, { tags: 't1,t2', page_size: 10 }))
+      .toMatchObject({ method: 'GET', path: '/v2/evaluators', query: { kind: 'behavior', limit: 10, tag: ['t1', 't2'] } });
   });
 });

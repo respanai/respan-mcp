@@ -55,9 +55,9 @@ describe('custom behavior live scoring', () => {
     const { client, call } = await fixture([{ body: { id: 'b1' } }]);
     try {
       await client.callTool({ name: 'custom_behavior_create', arguments: { name: 'Refund', description: 'The user asks for a refund.', polarity: 'negative', is_scoring_live_traffic: true } });
-      expect(call(0)).toEqual({ method: 'POST', path: '/api/pulses/behaviors/custom/', query: {}, body: { name: 'Refund', description: 'The user asks for a refund.', polarity: 'negative', is_scoring_live_traffic: true } });
+      expect(call(0)).toEqual({ method: 'POST', path: '/v2/evaluators', query: {}, body: { kind: 'behavior', name: 'Refund', description: 'The user asks for a refund.', polarity: 'negative', is_scoring_live_traffic: true } });
       await client.callTool({ name: 'custom_behavior_update', arguments: { behavior_id: 'b1', is_scoring_live_traffic: false } });
-      expect(call(1)).toEqual({ method: 'PATCH', path: '/api/pulses/behaviors/custom/b1/', query: {}, body: { is_scoring_live_traffic: false } });
+      expect(call(1)).toEqual({ method: 'PATCH', path: '/v2/evaluators/b1', query: {}, body: { is_scoring_live_traffic: false } });
     } finally { await client.close(); }
   });
 
@@ -65,11 +65,12 @@ describe('custom behavior live scoring', () => {
     const { client, call } = await fixture();
     try {
       await client.callTool({ name: 'custom_behavior_analyze', arguments: { description: 'The user asks for a refund.' } });
-      expect(call(0)).toMatchObject({ method: 'POST', path: '/api/pulses/behaviors/custom/analyze-definition/', body: { description: 'The user asks for a refund.' } });
+      expect(call(0)).toEqual({ method: 'POST', path: '/v2/evaluators:analyze', query: {}, body: { descriptions: ['The user asks for a refund.'] } });
       await client.callTool({ name: 'custom_behavior_analyze', arguments: { descriptions: ['a', 'b'] } });
-      expect(call(1)).toMatchObject({ method: 'POST', path: '/api/pulses/behaviors/custom/analyze-definitions/', body: { descriptions: ['a', 'b'] } });
-      await client.callTool({ name: 'custom_behavior_suggest', arguments: { agent_description: 'A support bot.' } });
-      expect(call(2)).toMatchObject({ method: 'POST', path: '/api/pulses/behaviors/custom/suggestions/', body: { agent_description: 'A support bot.' } });
+      expect(call(1)).toEqual({ method: 'POST', path: '/v2/evaluators:analyze', query: {}, body: { descriptions: ['a', 'b'] } });
+      // The API reads the project's existing behaviors itself.
+      await client.callTool({ name: 'custom_behavior_suggest', arguments: { agent_description: 'A support bot.', existing_behaviors: [{ name: 'Refund' }] } });
+      expect(call(2)).toEqual({ method: 'POST', path: '/v2/evaluators:suggest', query: {}, body: { agent_description: 'A support bot.' } });
     } finally { await client.close(); }
   });
 });
@@ -225,7 +226,7 @@ describe('typed confirmation on destructive and credit-spending tools', () => {
     ['evaluator_undeploy', { evaluator_id: 'w2' }, 'w2', { method: 'DELETE', path: '/api/workflows/w2/deployments/' }],
     ['monitor_undeploy', { monitor_id: 'w3' }, 'w3', { method: 'DELETE', path: '/api/workflows/w3/deployments/' }],
     ['report_undeploy', { report_id: 'w4' }, 'w4', { method: 'DELETE', path: '/api/workflows/w4/deployments/' }],
-    ['custom_behavior_delete', { behavior_id: 'b1' }, 'b1', { method: 'DELETE', path: '/api/pulses/behaviors/custom/b1/' }],
+    ['custom_behavior_delete', { behavior_id: 'b1' }, 'b1', { method: 'DELETE', path: '/v2/evaluators/b1' }],
     ['dataset_log_bulk_delete', { dataset_id: 'd1', unique_ids: ['r1', 'r2'] }, 'd1', { method: 'DELETE', path: '/api/datasets/d1/logs/import/' }],
     ['dataset_log_delete', { dataset_id: 'd1', unique_id: 'r1' }, 'r1', { method: 'DELETE', path: '/api/datasets/d1/logs/r1/' }],
     ['inbox_rule_delete', { rule_id: 'i1' }, 'i1', { method: 'DELETE', path: '/api/triage/rules/i1/' }],
@@ -256,7 +257,7 @@ describe('typed confirmation on destructive and credit-spending tools', () => {
     ['monitor_delete', { monitor_id: 'w3' }, '/api/workflows/w3/'],
     ['report_delete', { report_id: 'w4' }, '/api/workflows/w4/'],
     ['dataset_delete', { dataset_id: 'd1' }, '/api/datasets/d1/'],
-    ['grader_delete', { grader_id: 'g1' }, '/api/evaluators/g1/'],
+    ['grader_delete', { grader_id: 'g1' }, '/v2/evaluators/g1'],
     ['prompt_delete', { prompt_id: 'p1' }, '/api/prompts/p1/'],
   ];
   const SPENDING = new Set(['dataset_eval_run', 'dataset_version_create', 'evaluator_run_now', 'ab_test_create', 'ab_test_update']);
