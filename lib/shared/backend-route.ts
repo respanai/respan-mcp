@@ -8,7 +8,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { AuthenticatedClient } from './client.js';
-import { NEXT_STEP_PREFIX, rawFetch } from './client.js';
+import { NEXT_STEP_PREFIX, rawFetch, rawFetchWithHeaders } from './client.js';
 import { BACKEND_TOOLS, DESCRIPTION_MAX_CHARS, registerBackendTool, type BackendToolContract } from './backend-tool.js';
 import { ADDITIVE_WRITE_TOOL, DESTRUCTIVE_TOOL } from './tool-policy.js';
 import { TOOL_ALIASES, resolveToolName } from './tool-aliases.js';
@@ -38,6 +38,8 @@ export interface BackendRoute {
   lists?: readonly string[];
   /** Arguments the backend reads as a JSON string. */
   json?: readonly string[];
+  /** Query arguments the API reads repeated (`?tag=a&tag=b`), not comma-joined; a comma-separated string is split. */
+  repeated?: readonly string[];
   /** An argument whose object is the whole body. */
   spread?: string;
   /** Path arguments that may contain `/`: each segment is encoded, the slashes kept. */
@@ -72,6 +74,11 @@ export interface BackendRoute {
   /** Refuse when the record at the request path is the API key this connection uses. */
   isRefusingOwnKey?: boolean;
   /**
+   * The backend requires If-Match on this write: the record at the request
+   * path is read first and its ETag sent, so the caller never handles one.
+   */
+  isMatchingEtag?: boolean;
+  /**
    * Who may call the tool ("a workspace admin ..."): added after the
    * description's first sentence, and to a 401 or 403 refusal.
    */
@@ -88,6 +95,8 @@ const NULL_CONFIRMATION = 'null';
 const CONFIRM_ALTERNATIVE = '|';
 const KEY_PREFIX_FIELD = 'prefix';
 const BEARER_PREFIX = 'Bearer ';
+const ETAG_HEADER = 'etag';
+const IF_MATCH_HEADER = 'If-Match';
 
 const PLACEHOLDER = /\{([a-z0-9_]+)\}/g;
 /** rawFetch's error text for a refused credential. */
@@ -125,6 +134,7 @@ export const PUBLIC_TOOL_NAMES: Readonly<Record<string, string>> = {
   log_score_list: 'span_score_list',
 };
 const CONST_PREFIX = 'const:';
+const LIST_SEPARATOR = ',';
 
 function isPresent(value: unknown): boolean {
   return value !== undefined && value !== null;
@@ -199,6 +209,13 @@ async function assertConfirmed(client: AuthenticatedClient, route: BackendRoute,
   }
 }
 
+/** `If-Match` with the ETag the record at `path` carries now; none when the backend sends no ETag. */
+async function ifMatchHeader(client: AuthenticatedClient, path: string): Promise<Record<string, string> | undefined> {
+  const { headers } = await rawFetchWithHeaders(client, path, { method: 'GET' });
+  const etag = headers.get(ETAG_HEADER);
+  return etag ? { [IF_MATCH_HEADER]: etag } : undefined;
+}
+
 /** The request `args` select, as the backend executor would send it. */
 export function buildRequest(route: BackendRoute, args: Record<string, unknown>) {
   const filters = args.filters;
@@ -228,7 +245,7 @@ export function buildRequest(route: BackendRoute, args: Record<string, unknown>)
       ? text.split('/').map(encodeURIComponent).join('/')
       : encodeURIComponent(text);
   });
-  const query: Record<string, string | number | boolean | undefined> = {};
+  const query: Record<string, string | number | boolean | readonly string[] | undefined> = {};
   for (const entry of request.query ?? []) {
     if (entry.startsWith(CONST_PREFIX)) {
       const [key, value] = constEntry(entry);
@@ -237,6 +254,10 @@ export function buildRequest(route: BackendRoute, args: Record<string, unknown>)
     }
     const value = args[entry];
     if (!isPresent(value)) continue;
+    if (route.repeated?.includes(entry)) {
+      query[wire(entry)] = (Array.isArray(value) ? value : String(value).split(LIST_SEPARATOR)).map(String);
+      continue;
+    }
     // Lists go comma-joined, as the backend's _build_query_string sends them.
     query[wire(entry)] = Array.isArray(value)
       ? value.join(',')
@@ -368,9 +389,10 @@ export function registerRoutedTools(
     const shown = PUBLIC_TOOL_NAMES[name] ?? name;
     const omitted = new Set(route.omit);
     registerBackendTool(server, client, shown, annotationsOf(name, route), async (c, args) => {
-      const send = (sent: Record<string, any>) => {
+      const send = async (sent: Record<string, any>) => {
         const { method, path, query, body } = buildRequest(route, sent);
-        return rawFetch(c, path, { method, query, body });
+        const headers = route.isMatchingEtag ? await ifMatchHeader(c, path) : undefined;
+        return rawFetch(c, path, { method, query, body, headers });
       };
       if (route.confirm || route.isRefusingOwnKey) await assertConfirmed(c, route, args, buildRequest(route, args).path);
       let data: unknown;

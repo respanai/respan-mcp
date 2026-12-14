@@ -166,6 +166,13 @@ and cannot start a run. Simulation tools (`lib/simulations/tools.ts`) manage
 scenario sets and their scenarios and start runs; a run is a version of the
 set's scenarios dataset, read and compared with the `dataset_version_*` tools.
 Credential fields are stripped from every result.
+The grader and custom behavior tools (`grader_*`, `custom_behavior_*`) call the
+evaluator API, `/v2/evaluators`: one row set where `kind` tells a behavior from
+an LLM, code or human grader, listed in page mode (`{data, page, page_count,
+total}`), with `application/problem+json` errors whose `detail` says what was
+wrong. `grader_update` reads the grader's ETag first and sends it as `If-Match`
+(`isMatchingEtag`), so the caller never handles one; a lost race is a 412 with
+its own next step.
 Settings deletes and revokes (`webhook_config_delete`, `limit_policy_delete`,
 `tag_delete`, `export_job_delete`, `integration_delete`, `integration_deactivate`,
 `api_key_customer_revoke`) take `user_confirmation`, the id the user typed (the

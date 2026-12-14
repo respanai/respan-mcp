@@ -64,6 +64,25 @@ const ROUTE_DELETE_DESCRIPTION = `DESTRUCTIVE: delete a project's route. Ask the
 const SCHEMA_DELETE_DESCRIPTION = `DESTRUCTIVE: permanently delete a saved Schema. Prompts that already loaded it keep their own copy. Ask the user to type the schema_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.`;
 const TAG_ASSIGNMENT_DELETE_DESCRIPTION = `Detach one tag from one feature object; the tag itself stays (tag_delete deletes it). Ask the user to type the tag_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}. A missing attachment returns 404.`;
 
+// Evaluator definitions (graders and custom behaviors) are one API: GET,
+// POST, PATCH and DELETE /v2/evaluators, with `kind` telling a behavior from
+// an LLM, code or human evaluator (a grader). A list page is
+// {data, page, page_count, total}; errors are application/problem+json
+// whose `detail` says what was wrong.
+const EVALUATORS_PATH = '/v2/evaluators';
+const EVALUATOR_PATH = `${EVALUATORS_PATH}/{grader_id}`;
+const BEHAVIOR_PATH = `${EVALUATORS_PATH}/{behavior_id}`;
+const BEHAVIOR_KIND = 'const:kind=behavior';
+const GRADER_KINDS = 'const:kind=llm,code,human';
+const GRADER_RENAMES = { type: 'kind', starred: 'is_starred', page_size: 'limit' };
+/** A concurrent edit between the read and the write; the fields themselves were fine. */
+const GRADER_EDIT_CONFLICT = 'Someone changed this grader between the read and this edit, so nothing was changed. Read it again with grader_get and call again.';
+const GRADER_LIST_DESCRIPTION = `List the project's graders: its LLM, code and human evaluators (kind llm, code or human), each as its current draft. A grader's \`id\` is the same across versions; \`version\` is the draft's number, and \`evaluator_slug\`, \`score_value_type\`, \`llm_config\` and \`code_config\` are its saved config. Page with page and page_size; the answer is {data, page, page_count, total}. Pass id (a list) to read only those graders. To list the user-visible evaluators themselves, use evaluator_list, NOT this tool.`;
+const GRADER_GET_DESCRIPTION = `Get a grader by id: its current draft with the full saved config (llm_config, code_config, score_config, passing_conditions). \`version\` is the draft's number and \`is_committed\` is false; committed versions are read with grader_version_list. Graders only: an evaluator id fails here (use evaluator_get for evaluators).`;
+const GRADER_RUN_DESCRIPTION = `Test-run a grader with sample inputs. Returns the score (numerical_value, boolean_value, string_value or categorical_value), explanation, is_passed and cost; as in v1 the result is saved and shown as an evaluator row in the logs. Always run before committing to verify the grader works correctly. A bare grader_id runs the DRAFT (the uncommitted edits); pass version to run a committed version instead. inputs must include "input" and "output" with realistic sample data; optional "expected_output", "metrics" and "metadata". Structured output is supported; the server supplies the completion text for code graders.`;
+const GRADER_COMMIT_DESCRIPTION = `Commit the grader's current draft as an immutable version and open the next draft. The answer is the grader as grader_get reads it afterwards: its \`version\` is the NEW draft's number, so the version just committed is one less. IMPORTANT: only commit AFTER a successful grader_run of the draft. Pass '<grader_id>:<committed version>' into evaluator_create steps[].grader_id; never pin the editable draft.`;
+const GRADER_VERSION_LIST_DESCRIPTION = `List a grader's versions, newest first, each with its full saved config and version_description. \`is_committed\` true is a frozen version; false is the editable draft. Page with page and page_size; the answer is {data, page, page_count, total}.`;
+
 export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   // Without dataset_id, the dataset create makes the test's own sessions dataset.
   ab_test_create: { requests: [
@@ -123,16 +142,18 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   cache_update: { requests: [{ method: 'PATCH', path: '/api/cache/{cache_id}/', body: ['prompt_messages', 'full_response'], when: 'cache_id' }, { method: 'PATCH', path: '/api/caches/{cache_key}/', body: ['prompt_messages', 'full_response'], when: 'cache_key' }] },
   credit_transaction_list: { requests: [{ method: 'POST', path: '/payment/credit-transactions/list/', query: ['page', 'page_size'] }] },
   credit_transaction_summary: { requests: [{ method: 'GET', path: '/payment/credit-transactions/summary/' }] },
+  // One behavior description or a batch: the API takes a list either way.
   custom_behavior_analyze: { requests: [
-    { method: 'POST', path: '/api/pulses/behaviors/custom/analyze-definitions/', body: ['descriptions'], when: 'descriptions' },
-    { method: 'POST', path: '/api/pulses/behaviors/custom/analyze-definition/', body: ['description'] },
-  ] },
-  custom_behavior_create: { requests: [{ method: 'POST', path: '/api/pulses/behaviors/custom/', body: ['name', 'description', 'polarity', 'is_scoring_live_traffic'] }] },
-  custom_behavior_delete: { requests: [{ method: 'DELETE', path: '/api/pulses/behaviors/custom/{behavior_id}/' }], destructive: true, confirm: 'behavior_id', contract: catalogContract('custom_behavior_delete', CUSTOM_BEHAVIOR_DELETE_DESCRIPTION) },
-  custom_behavior_get: { requests: [{ method: 'GET', path: '/api/pulses/behaviors/custom/{behavior_id}/' }] },
-  custom_behavior_list: { requests: [{ method: 'GET', path: '/api/pulses/behaviors/custom/', query: ['page', 'page_size', 'tags'] }] },
-  custom_behavior_suggest: { requests: [{ method: 'POST', path: '/api/pulses/behaviors/custom/suggestions/', body: ['agent_description', 'max_suggestions', 'existing_behaviors'] }] },
-  custom_behavior_update: { requests: [{ method: 'PATCH', path: '/api/pulses/behaviors/custom/{behavior_id}/', body: ['name', 'description', 'polarity', 'is_scoring_live_traffic'] }], destructive: true },
+    { method: 'POST', path: `${EVALUATORS_PATH}:analyze`, body: ['descriptions'], when: 'descriptions' },
+    { method: 'POST', path: `${EVALUATORS_PATH}:analyze`, body: ['description'] },
+  ], renames: { description: 'descriptions' }, lists: ['description'] },
+  custom_behavior_create: { requests: [{ method: 'POST', path: EVALUATORS_PATH, body: [BEHAVIOR_KIND, 'name', 'description', 'polarity', 'is_scoring_live_traffic'] }] },
+  custom_behavior_delete: { requests: [{ method: 'DELETE', path: BEHAVIOR_PATH }], destructive: true, confirm: 'behavior_id', contract: catalogContract('custom_behavior_delete', CUSTOM_BEHAVIOR_DELETE_DESCRIPTION) },
+  custom_behavior_get: { requests: [{ method: 'GET', path: BEHAVIOR_PATH }] },
+  custom_behavior_list: { requests: [{ method: 'GET', path: EVALUATORS_PATH, query: [BEHAVIOR_KIND, 'page', 'page_size', 'tags'] }], renames: { page_size: 'limit', tags: 'tag' }, repeated: ['tags'] },
+  // The server reads the project's existing behaviors itself.
+  custom_behavior_suggest: { requests: [{ method: 'POST', path: `${EVALUATORS_PATH}:suggest`, body: ['agent_description', 'max_suggestions'] }] },
+  custom_behavior_update: { requests: [{ method: 'PATCH', path: BEHAVIOR_PATH, body: ['name', 'description', 'polarity', 'is_scoring_live_traffic'] }], destructive: true },
   // Sign-in (OAuth) connections only: these endpoints refuse API keys.
   custom_guardrail_create: { requests: [{ method: 'POST', path: '/api/guardrails/behaviors/custom/', body: ['name', 'description'] }] },
   custom_guardrail_get: { requests: [{ method: 'GET', path: '/api/guardrails/behaviors/custom/{guardrail_id}/' }] },
@@ -200,14 +221,20 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   export_job_summary: { requests: [{ method: 'GET', path: '/api/export-jobs/summary/' }] },
   foundation_model_get: { requests: [{ method: 'GET', path: '/api/foundation-models/{model_name}/' }] },
   foundation_model_list: { requests: [{ method: 'POST', path: '/api/foundation-models/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }] },
-  grader_commit: { requests: [{ method: 'POST', path: '/api/evaluators/{grader_id}/versions/', body: ['version_description'] }] },
-  grader_create: { requests: [{ method: 'POST', path: '/api/evaluators/', body: ['name', 'score_value_type', 'type', 'description', 'evaluator_slug', 'starred', 'score_config', 'passing_conditions', 'code_config'] }] },
-  grader_delete: { requests: [{ method: 'DELETE', path: '/api/evaluators/{grader_id}/' }], destructive: true, confirm: 'record:name' },
-  grader_get: { requests: [{ method: 'GET', path: '/api/evaluators/{grader_id}/' }] },
-  grader_list: { requests: [{ method: 'POST', path: '/api/evaluators/list/', query: ['page', 'page_size', 'sort_by', 'group_by', 'is_including_public_evaluators'], body: ['filters'] }] },
-  grader_run: { requests: [{ method: 'POST', path: '/api/evaluators/{grader_id}/run/', body: ['inputs', 'generation_method'] }] },
-  grader_update: { requests: [{ method: 'PATCH', path: '/api/evaluators/{grader_id}/', body: ['name', 'description', 'evaluator_slug', 'starred', 'score_config', 'passing_conditions', 'llm_config', 'code_config', 'configurations'] }] },
-  grader_version_list: { requests: [{ method: 'GET', path: '/api/evaluators/{grader_id}/versions/', query: ['page', 'page_size'] }] },
+  grader_commit: { requests: [{ method: 'POST', path: `${EVALUATOR_PATH}:commit`, body: ['version_description'] }], contract: catalogContract('grader_commit', GRADER_COMMIT_DESCRIPTION) },
+  // `type` is the API's `kind`; the catalog's only type is code, so that is the default.
+  grader_create: { requests: [{ method: 'POST', path: EVALUATORS_PATH, body: ['const:kind=code', 'type', 'name', 'score_value_type', 'description', 'evaluator_slug', 'starred', 'score_config', 'passing_conditions', 'code_config'] }], renames: GRADER_RENAMES },
+  grader_delete: { requests: [{ method: 'DELETE', path: EVALUATOR_PATH }], destructive: true, confirm: 'record:name' },
+  grader_get: { requests: [{ method: 'GET', path: EVALUATOR_PATH }], contract: catalogContract('grader_get', GRADER_GET_DESCRIPTION) },
+  grader_list: { requests: [{ method: 'GET', path: EVALUATORS_PATH, query: [GRADER_KINDS, 'page', 'page_size', 'id'] }], renames: GRADER_RENAMES, repeated: ['id'], contract: catalogContract('grader_list', GRADER_LIST_DESCRIPTION, {
+    id: { type: 'array', items: { type: 'string' }, description: 'Only these grader ids.' },
+  }) },
+  grader_run: { requests: [{ method: 'POST', path: `${EVALUATOR_PATH}:run`, body: ['inputs', 'generation_method', 'version'] }], contract: catalogContract('grader_run', GRADER_RUN_DESCRIPTION, {
+    version: { type: 'integer', description: 'A committed version number to run in place of the draft.' },
+  }) },
+  // The API requires If-Match on a grader edit: the executor reads the grader's ETag first.
+  grader_update: { requests: [{ method: 'PATCH', path: EVALUATOR_PATH, body: ['name', 'description', 'evaluator_slug', 'starred', 'score_config', 'passing_conditions', 'llm_config', 'code_config'] }], renames: GRADER_RENAMES, isMatchingEtag: true, nextSteps: { 412: GRADER_EDIT_CONFLICT } },
+  grader_version_list: { requests: [{ method: 'GET', path: `${EVALUATOR_PATH}/versions`, query: ['page', 'page_size'] }], renames: GRADER_RENAMES, contract: catalogContract('grader_version_list', GRADER_VERSION_LIST_DESCRIPTION) },
   inbox_delivery_bulk_update: { requests: [{ method: 'POST', path: '/api/triage/deliveries/', body: ['item_ids', 'action', 'snoozed_until'] }] },
   inbox_item_get: { requests: [{ method: 'POST', path: '/api/triage/{item_id}/' }] },
   inbox_item_list: { requests: [{ method: 'POST', path: '/api/triage/', query: ['page', 'page_size'], body: ['status', 'severity', 'reason', 'assignee', 'tags', 'is_unread', 'is_archived', 'is_snoozed', 'environment'] }] },
