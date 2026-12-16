@@ -64,6 +64,10 @@ export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   read('evaluators_versions_list'), read('evaluators_versions_retrieve'), write('evaluators_commit'), write('evaluators_run'), write('evaluators_score'),
   // Provider keys (credentials are written in the dashboard; answers are masked)
   read('provider_keys_list'), read('provider_keys_retrieve'), write('provider_keys_test'),
+  // Providers (the catalog's and the project's own) and routes. Provider edit
+  // is left out: its body repeats the path's id, which no argument can carry twice.
+  read('providers_list'), read('providers_retrieve'), write('providers_create'), write('providers_destroy'),
+  read('routes_list'), read('routes_retrieve'), write('routes_create'), write('routes_partial_update'), write('routes_destroy'),
   // Models, model families and limit policies
   read('models_list'), read('models_retrieve'), read('model_families_list'),
   read('limit_policies_list'), read('limit_policies_retrieve'),
