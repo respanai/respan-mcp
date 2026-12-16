@@ -75,6 +75,12 @@ export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   read('response_format_presets_list'), read('response_format_presets_retrieve'), write('response_format_presets_create'),
   write('response_format_presets_partial_update'), write('response_format_presets_destroy'),
   read('limit_policies_list'), read('limit_policies_retrieve'),
+  write('limit_policies_create'),
+  // Guardrails, guardrail and PII settings, and partner integrations (their
+  // configs read back masked)
+  read('guardrails_list'), read('guardrails_retrieve'), read('guardrail_settings_retrieve'), read('pii_settings_retrieve'),
+  read('partner_integrations_list'), read('partner_integrations_retrieve'), write('partner_integrations_create'),
+  write('partner_integrations_partial_update'), write('partner_integrations_destroy'),
   // Traces, sessions and topics
   read('traces_retrieve', { isLargeResult: true }), write('traces_partial_update'), write('traces_destroy'),
   read('sessions_retrieve', { isLargeResult: true }), write('sessions_partial_update'),
