@@ -97,6 +97,11 @@ export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   write('tags_assign'), write('tags_unassign'),
   // Errors and incidents
   read('error_groups_list'), read('error_groups_retrieve'), write('error_groups_resolve'), write('error_groups_ignore'), write('error_groups_reopen'),
+  // Notification methods and webhooks (their secrets read back masked; webhook
+  // create and rotate answer with the signing secret: not exposed)
+  read('notification_methods_list'), read('notification_methods_retrieve'), write('notification_methods_create'),
+  write('notification_methods_partial_update'), write('notification_methods_destroy'),
+  read('webhooks_list'), read('webhooks_retrieve'), write('webhooks_partial_update'), write('webhooks_destroy'),
   read('incidents_list'), read('incidents_retrieve'), write('incidents_partial_update'), write('incidents_acknowledge'), write('incidents_unacknowledge'),
   // TODO(RQL): POST /v2/queries (read-only in effect, but a POST: it needs an
   // explicit read-only exception here) and GET /v2/queries/schema join this
