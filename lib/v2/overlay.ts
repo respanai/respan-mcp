@@ -56,6 +56,12 @@ export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   read('red_team_sandbox_targets_list'), read('red_team_usage_retrieve'), write('red_team_campaigns_create', { isDestructive: true }),
   read('behavior_backfills_list'), read('behavior_backfills_retrieve'), write('behavior_backfills_create'),
   write('behavior_backfills_cancel', { isDestructive: true }),
+  // Evaluators: behaviors and LLM, code and human graders in one API (kind
+  // tells them apart). Run and score call a model and save nothing. Create and
+  // edit are left out until the spec's request body carries a grader's fields:
+  // today it lists only a behavior's, which the behavior tools already take.
+  read('evaluators_list'), read('evaluators_retrieve'), write('evaluators_destroy'),
+  read('evaluators_versions_list'), read('evaluators_versions_retrieve'), write('evaluators_commit'), write('evaluators_run'), write('evaluators_score'),
   // Provider keys (credentials are written in the dashboard; answers are masked)
   read('provider_keys_list'), read('provider_keys_retrieve'), write('provider_keys_test'),
   // Models, model families and limit policies
