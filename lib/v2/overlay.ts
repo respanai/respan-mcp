@@ -103,6 +103,10 @@ export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   write('notification_methods_partial_update'), write('notification_methods_destroy'),
   read('webhooks_list'), read('webhooks_retrieve'), write('webhooks_partial_update'), write('webhooks_destroy'),
   read('incidents_list'), read('incidents_retrieve'), write('incidents_partial_update'), write('incidents_acknowledge'), write('incidents_unacknowledge'),
+  // Export jobs and their files
+  read('export_jobs_list'), read('export_jobs_retrieve'), read('export_jobs_files_list'), write('export_jobs_create'),
+  write('export_jobs_partial_update'), write('export_jobs_destroy'), write('export_jobs_cancel', { isDestructive: true }),
+  write('export_jobs_pause'), write('export_jobs_resume'),
   // TODO(RQL): POST /v2/queries (read-only in effect, but a POST: it needs an
   // explicit read-only exception here) and GET /v2/queries/schema join this
   // list once they are in the v2 spec, named by their operationIds.
