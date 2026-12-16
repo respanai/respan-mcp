@@ -83,6 +83,8 @@ export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   write('partner_integrations_partial_update'), write('partner_integrations_destroy'),
   // Traces, sessions and topics
   read('traces_retrieve', { isLargeResult: true }), write('traces_partial_update'), write('traces_destroy'),
+  // Saved views of traces and spans (sign-in only)
+  read('saved_views_list'), read('saved_views_retrieve'), write('saved_views_create'), write('saved_views_partial_update'), write('saved_views_destroy'),
   read('sessions_retrieve', { isLargeResult: true }), write('sessions_partial_update'),
   read('topics_list'), read('topics_retrieve'),
   // Errors and incidents
