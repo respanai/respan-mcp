@@ -16,6 +16,7 @@ import { ADDITIVE_WRITE_TOOL, DESTRUCTIVE_TOOL, addAnnotationTitles, removeWrite
 import { READ_ONLY_WORKSPACE_TOOL } from '../shared/tool-result.js';
 import { instrumentToolCalls, type TelemetryContext } from '../shared/telemetry.js';
 import { CURRENT_PROJECT_PATH, registerProjectTools } from '../account/projects.js';
+import { registerQueryTools } from '../production/query.js';
 import { IF_MATCH_ARG, type V2Catalog, type V2ToolContract } from './compile.js';
 import catalog from '../generated/v2-tools.json' with { type: 'json' };
 
@@ -30,6 +31,8 @@ const WORKSPACE_PATH = /^\/v2\/workspaces(\/|$)/;
 const ACCEPT = 'application/json, application/problem+json';
 
 export const V2_SERVER_INSTRUCTIONS = `Respan is an LLM observability platform. These tools are the Respan API v2, one tool per operation, named by its operationId: prompts, behaviors, traces, sessions, topics, error groups, incidents, models, provider keys, API keys and limit policies. Answers are the API's own JSON; errors are its application/problem+json.
+
+Logs (spans), traces, threads (sessions) and metrics are read with query_run: one SELECT in the Respan query language over spans, traces, sessions, users, scores, behaviors and errors, with group-bys and time buckets for summaries and time series. query_schema_get lists what a query can name.
 
 An API key works in its own project. With a sign-in (OAuth), tools act in the active project: project_list shows it, project_switch changes it. Edits that take if_match need the ETag the last read returned.
 
@@ -183,6 +186,8 @@ export function createV2Server(client: AuthenticatedClient | null, options: V2Se
   registerV2Tools(server, client);
   // Account tools, not v2 operations: the active project of a sign-in.
   registerProjectTools(server, client);
+  // Not v2 operations yet: the query endpoint the logs, traces and metrics pages read.
+  registerQueryTools(server, client);
   if (options.isReadOnly) removeWriteTools(server);
   addAnnotationTitles(server);
   return server;
