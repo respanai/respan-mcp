@@ -41,6 +41,7 @@ export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   // Prompts and prompt versions
   read('prompts_list'), read('prompts_retrieve'), write('prompts_create'), write('prompts_partial_update'), write('prompts_destroy'),
   read('prompts_versions_list'), read('prompts_versions_retrieve'), write('prompts_versions_create'), write('prompts_versions_partial_update'),
+  write('prompts_versions_destroy'), write('prompts_restore'), read('prompt_backups_retrieve'),
   write('prompts_commit'), write('prompts_deploy', { isDestructive: true }),
   // Datasets, their versions, rows and eval runs
   read('datasets_list'), read('datasets_retrieve'), write('datasets_create'),
