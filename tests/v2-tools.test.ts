@@ -129,13 +129,15 @@ describe('/mcp/v2', () => {
     const names = tools.map((tool) => tool.name);
     expect(names).toContain('prompts_list');
     expect(names).toContain('project_list');
+    expect(names).toEqual(expect.arrayContaining(['query_run', 'query_schema_get']));
+    expect(tools.find((t) => t.name === 'query_run')?.annotations).toMatchObject({ readOnlyHint: true });
     expect(names).not.toContain('behaviors_suggest');
     expect(tools.find((t) => t.name === 'prompts_list')?.annotations).toMatchObject({ readOnlyHint: true });
     expect(tools.find((t) => t.name === 'prompts_destroy')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     expect(tools.find((t) => t.name === 'prompts_create')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect((await listTools(v2Handler, JWT)).map((tool) => tool.name)).toContain('behaviors_suggest');
     const readOnly = (await listTools(v2ReadOnlyHandler, JWT, '/mcp/v2/readonly')).map((tool) => tool.name);
-    expect(readOnly.sort()).toEqual([...V2_TOOLS.filter((tool) => tool.isReadOnly).map((tool) => tool.name), 'project_list'].sort());
+    expect(readOnly.sort()).toEqual([...V2_TOOLS.filter((tool) => tool.isReadOnly).map((tool) => tool.name), 'project_list', 'query_run', 'query_schema_get'].sort());
   });
 
   it('binds sign-in tokens to the realm resource (read scope at /readonly) and publishes resource metadata per URL', async () => {
