@@ -22,7 +22,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.25.1",
+    "@modelcontextprotocol/sdk": "^1.32.0",
     "@respan/respan-api": "^0.1.16",
     "@upstash/redis": "^1.38.0",
     "dotenv": "^17.4.2",
