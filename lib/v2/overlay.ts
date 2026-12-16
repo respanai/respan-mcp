@@ -32,6 +32,12 @@ const write = (operationId: string, extra: Partial<V2ToolSpec> = {}): V2ToolSpec
 export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   // API keys (create and rotate answer with the key itself: not exposed)
   read('api_keys_list'), read('api_keys_retrieve'), write('api_keys_partial_update'), write('api_keys_destroy'),
+  // Workspaces, their members and projects, and access requests (sign-in only;
+  // plans and pass subscriptions are not exposed)
+  read('workspaces_list'), read('workspaces_retrieve'), write('workspaces_partial_update'),
+  read('workspaces_members_list'), read('workspaces_members_retrieve'), write('workspaces_members_partial_update'),
+  write('workspaces_members_suspend', { isDestructive: true }), write('workspaces_members_unsuspend'),
+  read('workspaces_projects_list'), read('access_requests_list'), read('access_requests_retrieve'),
   // Prompts and prompt versions
   read('prompts_list'), read('prompts_retrieve'), write('prompts_create'), write('prompts_partial_update'), write('prompts_destroy'),
   read('prompts_versions_list'), read('prompts_versions_retrieve'), write('prompts_versions_create'), write('prompts_versions_partial_update'),
