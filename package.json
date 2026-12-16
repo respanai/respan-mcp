@@ -30,7 +30,7 @@
     "zod": "^3.24.0"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
+    "@types/node": "^26.6.11",
     "@vercel/node": "^5.5.16",
     "@vitest/coverage-v8": "^4.1.10",
     "ajv": "^8.18.0",
