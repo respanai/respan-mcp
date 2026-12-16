@@ -86,6 +86,11 @@ export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   // Saved views of traces and spans (sign-in only)
   read('saved_views_list'), read('saved_views_retrieve'), write('saved_views_create'), write('saved_views_partial_update'), write('saved_views_destroy'),
   read('sessions_retrieve', { isLargeResult: true }), write('sessions_partial_update'),
+  read('spans_retrieve', { isLargeResult: true }),
+  // Inbox items and annotation items
+  read('inbox_items_list'), read('inbox_items_retrieve'), read('inbox_items_events_list'),
+  read('annotation_items_list'), read('annotation_items_retrieve'), write('annotation_items_partial_update'), write('annotation_items_destroy'),
+  write('annotation_items_complete'), write('annotation_items_reopen'),
   read('topics_list'), read('topics_retrieve'),
   // Errors and incidents
   read('error_groups_list'), read('error_groups_retrieve'), write('error_groups_resolve'), write('error_groups_ignore'), write('error_groups_reopen'),
