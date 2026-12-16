@@ -92,6 +92,9 @@ export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   read('annotation_items_list'), read('annotation_items_retrieve'), write('annotation_items_partial_update'), write('annotation_items_destroy'),
   write('annotation_items_complete'), write('annotation_items_reopen'),
   read('topics_list'), read('topics_retrieve'),
+  // Tags and where they are assigned
+  read('tags_list'), read('tags_retrieve'), write('tags_create'), write('tags_partial_update'), write('tags_destroy'),
+  write('tags_assign'), write('tags_unassign'),
   // Errors and incidents
   read('error_groups_list'), read('error_groups_retrieve'), write('error_groups_resolve'), write('error_groups_ignore'), write('error_groups_reopen'),
   read('incidents_list'), read('incidents_retrieve'), write('incidents_partial_update'), write('incidents_acknowledge'), write('incidents_unacknowledge'),
