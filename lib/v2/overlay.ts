@@ -42,6 +42,10 @@ export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   read('prompts_list'), read('prompts_retrieve'), write('prompts_create'), write('prompts_partial_update'), write('prompts_destroy'),
   read('prompts_versions_list'), read('prompts_versions_retrieve'), write('prompts_versions_create'), write('prompts_versions_partial_update'),
   write('prompts_commit'), write('prompts_deploy', { isDestructive: true }),
+  // Datasets, their versions, rows and eval runs
+  read('datasets_list'), read('datasets_retrieve'), write('datasets_create'),
+  read('datasets_versions_list'), read('datasets_versions_retrieve'), read('datasets_rows_retrieve', { isLargeResult: true }),
+  read('datasets_eval_runs_list'), read('datasets_eval_runs_retrieve'),
   // Behaviors and backfills. The drafting helpers (suggest, analyze, test,
   // score) save nothing, but they are POSTs that call a model.
   read('behaviors_list'), read('behaviors_retrieve'), write('behaviors_create'), write('behaviors_partial_update'), write('behaviors_destroy'),
