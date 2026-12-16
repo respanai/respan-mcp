@@ -70,6 +70,10 @@ export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   read('routes_list'), read('routes_retrieve'), write('routes_create'), write('routes_partial_update'), write('routes_destroy'),
   // Models, model families and limit policies
   read('models_list'), read('models_retrieve'), read('model_families_list'),
+  // Saved model setups and saved response formats
+  read('llm_presets_list'), read('llm_presets_retrieve'), write('llm_presets_create'), write('llm_presets_partial_update'), write('llm_presets_destroy'),
+  read('response_format_presets_list'), read('response_format_presets_retrieve'), write('response_format_presets_create'),
+  write('response_format_presets_partial_update'), write('response_format_presets_destroy'),
   read('limit_policies_list'), read('limit_policies_retrieve'),
   // Traces, sessions and topics
   read('traces_retrieve', { isLargeResult: true }), write('traces_partial_update'), write('traces_destroy'),
