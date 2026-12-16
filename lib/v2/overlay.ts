@@ -50,6 +50,10 @@ export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   // score) save nothing, but they are POSTs that call a model.
   read('behaviors_list'), read('behaviors_retrieve'), write('behaviors_create'), write('behaviors_partial_update'), write('behaviors_destroy'),
   write('behaviors_suggest'), write('behaviors_analyze'), write('behaviors_test'), write('behaviors_score'),
+  // Red-team campaigns. A launch spends a run of the plan's campaign allowance
+  // and cannot be stopped, so a client confirms it like a destructive call.
+  read('red_team_campaigns_list'), read('red_team_campaigns_retrieve', { isLargeResult: true }), read('red_team_campaigns_events_list'),
+  read('red_team_sandbox_targets_list'), read('red_team_usage_retrieve'), write('red_team_campaigns_create', { isDestructive: true }),
   read('behavior_backfills_list'), read('behavior_backfills_retrieve'), write('behavior_backfills_create'),
   write('behavior_backfills_cancel', { isDestructive: true }),
   // Provider keys (credentials are written in the dashboard; answers are masked)
