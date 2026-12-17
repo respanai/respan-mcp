@@ -25,7 +25,7 @@ const API_KEY_CREATE_DESCRIPTION = `Create an API key for the current project an
 
 The response's api_key is the only time the secret is shown. Give it to the user to keep in their secret manager; never write it into code, files or logs yourself.
 
-permissions_override limits what the key can do: ["*:read"] makes a read-only key (it reads project data and changes nothing); ["proxy:access"] only calls models through the gateway. Omit it for the same access as the credential making the call. A key never gets more access than the credential that creates it. expiry_date makes a temporary key; api_key_customer_revoke revokes one.
+permissions_override limits what the key can do: ["*:read"] makes a read-only key (it reads project data and changes nothing); ["proxy:access"] only calls models through the gateway. Omit it for everything except managing API keys (a credential with limited access passes on its own); ["*"] gives full access, including managing API keys. A key never gets more access than the credential that creates it. expiry_date makes a temporary key; api_key_customer_revoke revokes one.
 
 RETURNS: id, name, prefix, api_key (the secret, shown once), permissions_override, allowed_ip_ranges, expiry_date, status.`;
 
@@ -77,7 +77,7 @@ export const SETTINGS_ROUTES: Readonly<Record<string, BackendRoute>> = {
           permissions_override: {
             type: 'array',
             items: { type: 'string' },
-            description: 'What the key may do: ["*:read"] read-only, ["proxy:access"] gateway calls only. Omit for the caller\'s access.',
+            description: 'What the key may do: ["*:read"] read-only, ["proxy:access"] gateway calls only. Omit for everything except managing API keys; ["*"] for full access.',
           },
           expiry_date: { type: 'string', description: 'When the key stops working, ISO 8601 UTC. Omit for no expiry.' },
           allowed_ip_ranges: {
