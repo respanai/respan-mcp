@@ -97,13 +97,44 @@ export interface RawFetchInit {
   headers?: Record<string, string>;
 }
 
+const CONTROL_CHAR_PATTERN = /[\x00-\x1f\x7f]/;
+
+function assertSafeRequestPath(path: string): void {
+  if (!path.startsWith('/') || path.startsWith('//')) {
+    throw new Error(`Refusing request path that is not origin-relative: ${path}`);
+  }
+  if (CONTROL_CHAR_PATTERN.test(path) || path.includes('\\')) {
+    throw new Error('Refusing request path containing forbidden characters.');
+  }
+  const end = path.search(/[?#]/);
+  const pathname = end === -1 ? path : path.slice(0, end);
+  for (const segment of pathname.split('/')) {
+    if (segment === '.' || segment === '..') {
+      throw new Error('Refusing request path containing traversal segments.');
+    }
+    try {
+      const decoded = decodeURIComponent(segment);
+      if (decoded === '.' || decoded === '..') {
+        throw new Error('Refusing request path containing encoded traversal segments.');
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('Refusing request path')) throw error;
+    }
+  }
+}
+
 /** rawFetch, also returning the response headers (e.g. the gateway's log id). */
 export async function rawFetchWithHeaders(
   client: AuthenticatedClient,
   path: string,
   init: RawFetchInit = {},
 ): Promise<{ body: unknown; headers: Headers }> {
-  const parsedUrl = new URL(path, client.baseUrl);
+  assertSafeRequestPath(path);
+  const baseUrl = new URL(client.baseUrl);
+  const parsedUrl = new URL(path, baseUrl);
+  if (parsedUrl.origin !== baseUrl.origin) {
+    throw new Error(`Refusing cross-origin request URL: ${parsedUrl.origin}`);
+  }
   for (const [key, value] of Object.entries(init.query ?? {})) {
     if (value === undefined) continue;
     for (const item of Array.isArray(value) ? value : [value]) parsedUrl.searchParams.append(key, String(item));
@@ -111,6 +142,7 @@ export async function rawFetchWithHeaders(
   const url = parsedUrl.toString();
   const res = await (client.fetch ?? fetch)(url, {
     method: init.method || 'POST',
+    redirect: 'manual',
     headers: {
       ...init.headers,
       'Content-Type': 'application/json',
