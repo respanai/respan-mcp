@@ -99,6 +99,37 @@ const ETAG_HEADER = 'etag';
 const IF_MATCH_HEADER = 'If-Match';
 
 const PLACEHOLDER = /\{([a-z0-9_]+)\}/g;
+const CONTROL_CHAR_PATTERN = /[\x00-\x1f\x7f]/;
+
+function isDotSegment(segment: string): boolean {
+  const trimmed = segment.trim();
+  if (trimmed === '.' || trimmed === '..') return true;
+  try {
+    const decoded = decodeURIComponent(segment).trim();
+    return decoded === '.' || decoded === '..';
+  } catch {
+    return false;
+  }
+}
+
+function encodePathParam(key: string, raw: unknown, isSlashed: boolean): string {
+  if (!isPresent(raw)) throw new Error(`${key} is required.`);
+  const text = String(raw);
+  if (text.trim() === '' || CONTROL_CHAR_PATTERN.test(text) || text.includes('\\')) {
+    throw new Error(`Invalid ${key}: path parameter contains forbidden characters or is empty.`);
+  }
+  const segments = text.split('/');
+  if (isSlashed) {
+    if (segments.some((segment) => segment === '' || isDotSegment(segment))) {
+      throw new Error(`Invalid ${key}: path parameter must not contain empty, '.' or '..' segments.`);
+    }
+    return segments.map(encodeURIComponent).join('/');
+  }
+  if (segments.some(isDotSegment)) {
+    throw new Error(`Invalid ${key}: path parameter must not contain '.' or '..' segments.`);
+  }
+  return encodeURIComponent(text);
+}
 /** rawFetch's error text for a refused credential. */
 const REFUSED_STATUS = /^40[13]\b/;
 const UNDASHED_ID = /^[0-9a-f]{32}$/i;
@@ -238,13 +269,9 @@ export function buildRequest(route: BackendRoute, args: Record<string, unknown>)
     if (route.json?.includes(key)) return JSON.stringify(args[key]);
     return args[key];
   };
-  const path = request.path.replace(PLACEHOLDER, (_, key: string) => {
-    if (!isPresent(args[key])) throw new Error(`${key} is required.`);
-    const text = String(args[key]);
-    return route.slashed?.includes(key)
-      ? text.split('/').map(encodeURIComponent).join('/')
-      : encodeURIComponent(text);
-  });
+  const path = request.path.replace(PLACEHOLDER, (_, key: string) =>
+    encodePathParam(key, args[key], route.slashed?.includes(key) ?? false),
+  );
   const query: Record<string, string | number | boolean | readonly string[] | undefined> = {};
   for (const entry of request.query ?? []) {
     if (entry.startsWith(CONST_PREFIX)) {
