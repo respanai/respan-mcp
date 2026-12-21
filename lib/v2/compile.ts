@@ -113,6 +113,89 @@ function isJwtOnly(operation: Json): boolean {
   return schemes.has(DASHBOARD_TOKEN_AUTH) && !schemes.has(BEARER_AUTH);
 }
 
+const PRIMITIVE_TYPES = new Set(['string', 'number', 'integer', 'boolean']);
+
+function typeList(schema: Json): string[] {
+  if (Array.isArray(schema?.type)) return schema.type.filter((t: unknown): t is string => typeof t === 'string');
+  return typeof schema?.type === 'string' ? [schema.type] : [];
+}
+
+function mergePropertySchemas(a: Json, b: Json): Json {
+  if (JSON.stringify(a) === JSON.stringify(b)) return a;
+  const descriptions = [a?.description, b?.description]
+    .filter((d): d is string => typeof d === 'string' && d.trim().length > 0);
+  const description = [...new Set(descriptions)].join('\n\n');
+  const aTypes = typeList(a);
+  const bTypes = typeList(b);
+  const hasNull = aTypes.includes('null') || bTypes.includes('null');
+  const aNonNull = aTypes.filter((t) => t !== 'null');
+  const bNonNull = bTypes.filter((t) => t !== 'null');
+
+  if (Array.isArray(a?.enum) && Array.isArray(b?.enum)) {
+    const mergedEnum: unknown[] = [];
+    for (const value of [...a.enum, ...b.enum]) {
+      if (!mergedEnum.some((existing) => JSON.stringify(existing) === JSON.stringify(value))) {
+        mergedEnum.push(value);
+      }
+    }
+    const nonNull = [...new Set([...aNonNull, ...bNonNull])];
+    const type = nonNull.length === 1
+      ? (hasNull ? [nonNull[0], 'null'] : nonNull[0])
+      : nonNull.length > 1
+        ? (hasNull ? [...nonNull, 'null'] : nonNull)
+        : undefined;
+    const out: Json = { ...(type !== undefined ? { type } : {}), enum: mergedEnum };
+    if (a.default !== undefined) out.default = a.default;
+    else if (b.default !== undefined) out.default = b.default;
+    if (description) out.description = description;
+    return out;
+  }
+
+  if (
+    !Array.isArray(a?.enum) &&
+    !Array.isArray(b?.enum) &&
+    aNonNull.length === 1 &&
+    bNonNull.length === 1 &&
+    aNonNull[0] === bNonNull[0] &&
+    PRIMITIVE_TYPES.has(aNonNull[0])
+  ) {
+    const out: Json = { type: hasNull ? [aNonNull[0], 'null'] : aNonNull[0] };
+    if (description) out.description = description;
+    return out;
+  }
+
+  const branches = [...(Array.isArray(a?.oneOf) ? a.oneOf : [a]), ...(Array.isArray(b?.oneOf) ? b.oneOf : [b])];
+  const oneOf: Json[] = [];
+  const seenBranches = new Set<string>();
+  for (const branch of branches) {
+    const key = JSON.stringify(branch);
+    if (!seenBranches.has(key)) {
+      seenBranches.add(key);
+      oneOf.push(branch);
+    }
+  }
+  return description ? { oneOf, description } : { oneOf };
+}
+
+function flattenBodySchema(body: Json): { properties: Record<string, Json>; required: string[] } {
+  if (body?.properties && typeof body.properties === 'object') {
+    return { properties: body.properties, required: Array.isArray(body.required) ? body.required : [] };
+  }
+  const variants = Array.isArray(body?.oneOf) ? body.oneOf : Array.isArray(body?.anyOf) ? body.anyOf : null;
+  if (variants?.length && variants.every((v: Json) => v && typeof v === 'object' && v.properties && typeof v.properties === 'object')) {
+    const properties: Record<string, Json> = {};
+    for (const variant of variants) {
+      for (const [name, prop] of Object.entries(variant.properties as Record<string, Json>)) {
+        properties[name] = name in properties ? mergePropertySchemas(properties[name], prop) : prop;
+      }
+    }
+    const firstRequired: string[] = Array.isArray(variants[0].required) ? variants[0].required : [];
+    const required = firstRequired.filter((name) => variants.every((v: Json) => Array.isArray(v.required) && v.required.includes(name)));
+    return { properties, required };
+  }
+  return { properties: {}, required: [] };
+}
+
 function compileOperation(spec: V2ToolSpec, method: string, path: string, operation: Json, root: Json): V2ToolContract {
   const upper = method.toUpperCase() as V2ToolContract['method'];
   if (spec.isReadOnly && upper !== 'GET') throw new Error(`${spec.operationId}: only a GET may be read-only (it is ${upper})`);
@@ -146,8 +229,14 @@ function compileOperation(spec: V2ToolSpec, method: string, path: string, operat
   const bodySchema = operation.requestBody?.content?.['application/json']?.schema;
   if (bodySchema) {
     const body = resolveSchema(bodySchema, root, true);
-    const bodyRequired = new Set(body.required ?? []);
-    for (const [name, schema] of Object.entries(body.properties ?? {})) {
+    const { properties: bodyProps, required: bodyReqList } = flattenBodySchema(body);
+    const bodyRequired = new Set(bodyReqList);
+    const omittedBodyParams = new Set(spec.omitBodyParams ?? []);
+    for (const [name, schema] of Object.entries(bodyProps)) {
+      if (omittedBodyParams.has(name)) {
+        if (bodyRequired.has(name)) throw new Error(`${spec.operationId}: cannot omit required body argument ${name}`);
+        continue;
+      }
       add(name, schema, bodyRequired.has(name));
       bodyParams.push(name);
     }

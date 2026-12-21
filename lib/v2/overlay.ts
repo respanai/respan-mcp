@@ -20,6 +20,8 @@ export interface V2ToolSpec {
   isDestructive?: boolean;
   /** The answer may be large (a whole trace): a bigger result budget. */
   isLargeResult?: boolean;
+  /** Optional body properties to omit when a parameter already carries them (e.g. ?kind=). */
+  omitBodyParams?: readonly string[];
 }
 
 const read = (operationId: string, extra: Partial<V2ToolSpec> = {}): V2ToolSpec => (
@@ -47,10 +49,6 @@ export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   read('datasets_list'), read('datasets_retrieve'), write('datasets_create'),
   read('datasets_versions_list'), read('datasets_versions_retrieve'), read('datasets_rows_retrieve', { isLargeResult: true }),
   read('datasets_eval_runs_list'), read('datasets_eval_runs_retrieve'),
-  // Behaviors and backfills. The drafting helpers (suggest, analyze, test,
-  // score) save nothing, but they are POSTs that call a model.
-  read('behaviors_list'), read('behaviors_retrieve'), write('behaviors_create'), write('behaviors_partial_update'), write('behaviors_destroy'),
-  write('behaviors_suggest'), write('behaviors_analyze'), write('behaviors_test'), write('behaviors_score'),
   // Red-team campaigns. A launch spends a run of the plan's campaign allowance
   // and cannot be stopped, so a client confirms it like a destructive call.
   read('red_team_campaigns_list'), read('red_team_campaigns_retrieve', { isLargeResult: true }), read('red_team_campaigns_events_list'),
@@ -58,11 +56,11 @@ export const V2_TOOL_OVERLAY: readonly V2ToolSpec[] = [
   read('behavior_backfills_list'), read('behavior_backfills_retrieve'), write('behavior_backfills_create'),
   write('behavior_backfills_cancel', { isDestructive: true }),
   // Evaluators: behaviors and LLM, code and human graders in one API (kind
-  // tells them apart). Run and score call a model and save nothing. Create and
-  // edit are left out until the spec's request body carries a grader's fields:
-  // today it lists only a behavior's, which the behavior tools already take.
-  read('evaluators_list'), read('evaluators_retrieve'), write('evaluators_destroy'),
-  read('evaluators_versions_list'), read('evaluators_versions_retrieve'), write('evaluators_commit'), write('evaluators_run'), write('evaluators_score'),
+  // tells them apart). Drafting and evaluation helpers (suggest, analyze,
+  // test, run, score) are POSTs that call a model.
+  read('evaluators_list'), read('evaluators_retrieve'), write('evaluators_create'), write('evaluators_partial_update', { omitBodyParams: ['kind'] }), write('evaluators_destroy'),
+  read('evaluators_versions_list'), read('evaluators_versions_retrieve'), write('evaluators_commit'),
+  write('evaluators_suggest'), write('evaluators_analyze'), write('evaluators_test'), write('evaluators_run'), write('evaluators_score'),
   // Provider keys (credentials are written in the dashboard; answers are masked)
   read('provider_keys_list'), read('provider_keys_retrieve'), write('provider_keys_test'),
   // Providers (the catalog's and the project's own) and routes. Provider edit
