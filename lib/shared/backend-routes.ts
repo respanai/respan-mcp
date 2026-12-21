@@ -63,6 +63,16 @@ const NOTIFICATION_METHOD_DELETE_DESCRIPTION = `DESTRUCTIVE: delete a notificati
 const ROUTE_DELETE_DESCRIPTION = `DESTRUCTIVE: delete a project's route. Ask the user to type the route's exact name to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.`;
 const SCHEMA_DELETE_DESCRIPTION = `DESTRUCTIVE: permanently delete a saved Schema. Prompts that already loaded it keep their own copy. Ask the user to type the schema_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.`;
 const TAG_ASSIGNMENT_DELETE_DESCRIPTION = `Detach one tag from one feature object; the tag itself stays (tag_delete deletes it). Ask the user to type the tag_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}. A missing attachment returns 404.`;
+const EXPORT_JOB_ID_ARG = { type: 'string', description: 'Export job id (id from export_job_list or export_job_id from export_job_create).' } as const;
+const EXPORT_JOB_DELETE_DESCRIPTION = `Permanently remove an export job selected by exact ID. Requires explicit deletion intent and matching user_confirmation ID.`;
+const JOIN_REQUEST_ID_ARG = { type: 'string', description: 'Access request id (id from join_request_list).' } as const;
+const WORKSPACE_ARG = { type: 'string', description: 'Workspace UUID (unique_company_organization_id, from workspace_list).' } as const;
+const WORKSPACE_MEMBER_ID_ARG = { type: 'string', description: 'Workspace member id (id from workspace_member_list).' } as const;
+const PROJECT_ID_ARG = { type: 'string', description: 'Project id (projects[].project_id from workspace_member_list).' } as const;
+const WORKSPACE_MEMBER_LIST_DESCRIPTION = `List a workspace's members and the projects each can access. \`search\` filters by email or name. Each member's \`id\` is what workspace_member_update, workspace_member_remove, workspace_project_access_update and workspace_project_access_revoke take; each entry in \`projects[]\` carries the \`project_id\` for project-access updates and revocations.`;
+const WORKSPACE_MEMBER_REMOVE_DESCRIPTION = `Remove a member from the workspace: their workspace role, every project role they hold in it and their pending invitations. DANGEROUS: the member loses every project of the workspace. Ask the user to confirm the exact workspace_member_id before removing.`;
+const WORKSPACE_PROJECT_ACCESS_UPDATE_DESCRIPTION = `Change an existing member's role in one project of the workspace. Take workspace_member_id (id) and project_id (projects[].project_id) from workspace_member_list, and role from workspace_role_list.`;
+const WORKSPACE_PROJECT_ACCESS_REVOKE_DESCRIPTION = `Revoke an existing member's access to one project of the workspace. Ask the user to type the project_id to confirm, and pass it as user_confirmation; ${CONFIRM_REFUSAL}.`;
 
 // Evaluator definitions (graders and custom behaviors) are one API: GET,
 // POST, PATCH and DELETE /v2/evaluators, with `kind` telling a behavior from
@@ -212,12 +222,12 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   experiment_log_list: { requests: [{ method: 'POST', path: '/api/v2/experiments/{experiment_id}/logs/list/', query: ['page', 'page_size', 'sort_by', 'start_time', 'end_time', 'detail', 'preview_length'], body: ['filters'] }] },
   experiment_log_summary: { requests: [{ method: 'POST', path: '/api/v2/experiments/{experiment_id}/logs/summary/', query: ['start_time', 'end_time'], body: ['filters'] }] },
   experiment_row_list: { requests: [{ method: 'GET', path: '/api/v2/experiments/{experiment_id}/rows/', query: ['limit'] }] },
-  export_job_cancel: { requests: [{ method: 'PATCH', path: '/api/export-jobs/{export_job_id}/', body: ['const:status=cancelled'] }], destructive: true },
-  export_job_chunk_list: { requests: [{ method: 'GET', path: '/api/export-jobs/{export_job_id}/chunks' }] },
+  export_job_cancel: { requests: [{ method: 'POST', path: '/v2/export-jobs/{export_job_id}:cancel' }], destructive: true, contract: catalogContract('export_job_cancel', BACKEND_TOOLS.get('export_job_cancel')?.description ?? '', { export_job_id: EXPORT_JOB_ID_ARG }) },
+  export_job_chunk_list: { requests: [{ method: 'GET', path: '/v2/export-jobs/{export_job_id}/files' }], contract: catalogContract('export_job_chunk_list', BACKEND_TOOLS.get('export_job_chunk_list')?.description ?? '', { export_job_id: EXPORT_JOB_ID_ARG }) },
   export_job_create: { requests: [{ method: 'POST', path: '/api/export-jobs/', body: ['name', 'list_type', 'export_format', 'query_params', 'post_params'] }] },
-  export_job_delete: { requests: [{ method: 'DELETE', path: '/api/export-jobs/{export_job_id}/' }], destructive: true, confirm: 'export_job_id' },
-  export_job_get: { requests: [{ method: 'GET', path: '/api/export-jobs/{export_job_id}/' }] },
-  export_job_list: { requests: [{ method: 'GET', path: '/api/export-jobs/list/', query: ['page', 'page_size'] }] },
+  export_job_delete: { requests: [{ method: 'DELETE', path: '/v2/export-jobs/{export_job_id}' }], destructive: true, confirm: 'export_job_id', contract: catalogContract('export_job_delete', EXPORT_JOB_DELETE_DESCRIPTION, { export_job_id: EXPORT_JOB_ID_ARG, user_confirmation: { type: 'string', description: 'Exact export job ID explicitly selected for permanent deletion.' } }) },
+  export_job_get: { requests: [{ method: 'GET', path: '/v2/export-jobs/{export_job_id}' }], contract: catalogContract('export_job_get', BACKEND_TOOLS.get('export_job_get')?.description ?? '', { export_job_id: EXPORT_JOB_ID_ARG }) },
+  export_job_list: { requests: [{ method: 'GET', path: '/v2/export-jobs', query: ['page', 'page_size'] }], renames: { page_size: 'limit' } },
   export_job_summary: { requests: [{ method: 'GET', path: '/api/export-jobs/summary/' }] },
   foundation_model_get: { requests: [{ method: 'GET', path: '/api/foundation-models/{model_name}/' }] },
   foundation_model_list: { requests: [{ method: 'POST', path: '/api/foundation-models/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }] },
@@ -247,16 +257,16 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   inbox_rule_reorder: { requests: [{ method: 'POST', path: '/api/triage/rules/reorder/', body: ['rule_ids'] }] },
   inbox_rule_update: { requests: [{ method: 'PATCH', path: '/api/triage/rules/{rule_id}/', body: ['name', 'is_enabled', 'condition_policy', 'actions'] }], destructive: true },
   incident_list: { requests: [{ method: 'POST', path: '/api/pulses/incidents/', query: ['page', 'page_size', 'is_workspace_level', 'workspace'], body: ['start_time', 'end_time', 'environment', 'state', 'severity', 'fault_domain'] }] },
-  integration_activate: { requests: [{ method: 'PATCH', path: '/api/integrations/{integration}/', body: ['const:is_active=true'] }] },
+  integration_activate: { requests: [{ method: 'PATCH', path: '/v2/provider-keys/{integration}', body: ['const:is_active=true'] }] },
   integration_create: { requests: [{ method: 'POST', path: '/api/integrations/', body: ['name', 'provider', 'title', 'available_models', 'excluded_models', 'weight', 'is_managed', 'extra_kwargs'] }] },
-  integration_deactivate: { requests: [{ method: 'PATCH', path: '/api/integrations/{integration}/', body: ['const:is_active=false'] }], destructive: true, confirm: 'record:name' },
-  integration_delete: { requests: [{ method: 'DELETE', path: '/api/integrations/{integration}/' }], destructive: true, confirm: 'record:name' },
-  integration_list: { requests: [{ method: 'POST', path: '/api/integrations/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }] },
+  integration_deactivate: { requests: [{ method: 'PATCH', path: '/v2/provider-keys/{integration}', body: ['const:is_active=false'] }], destructive: true, confirm: 'record:name' },
+  integration_delete: { requests: [{ method: 'DELETE', path: '/v2/provider-keys/{integration}' }], destructive: true, confirm: 'record:name' },
+  integration_list: { requests: [{ method: 'GET', path: '/v2/provider-keys', query: ['provider', 'is_active', 'page', 'page_size'] }], renames: { page_size: 'limit' } },
   integration_summary: { requests: [{ method: 'POST', path: '/api/integrations/summary/', body: ['filters'] }] },
-  integration_update: { requests: [{ method: 'PATCH', path: '/api/integrations/{integration}/', body: ['is_managed', 'weight', 'title', 'available_models', 'excluded_models', 'is_optimized_routing', 'extra_kwargs'] }], destructive: true },
-  join_request_approve: { requests: [{ method: 'POST', path: '/api/join-requests/{join_request_id}/approve/', query: ['project', 'workspace'] }], requires: WORKSPACE_ROLE.joinReview },
-  join_request_deny: { requests: [{ method: 'POST', path: '/api/join-requests/{join_request_id}/deny/', query: ['project', 'workspace'] }], requires: WORKSPACE_ROLE.joinReview },
-  join_request_list: { requests: [{ method: 'GET', path: '/api/join-requests/', query: ['project', 'workspace', 'status', 'kind', 'page', 'page_size'] }], requires: WORKSPACE_ROLE.joinReview },
+  integration_update: { requests: [{ method: 'PATCH', path: '/v2/provider-keys/{integration}', body: ['weight', 'title', 'available_models', 'excluded_models'] }], renames: { title: 'name' }, destructive: true },
+  join_request_approve: { requests: [{ method: 'POST', path: '/v2/access-requests/{join_request_id}:approve' }], requires: WORKSPACE_ROLE.joinReview, contract: catalogContract('join_request_approve', BACKEND_TOOLS.get('join_request_approve')?.description ?? '', { join_request_id: JOIN_REQUEST_ID_ARG }) },
+  join_request_deny: { requests: [{ method: 'POST', path: '/v2/access-requests/{join_request_id}:deny' }], requires: WORKSPACE_ROLE.joinReview, contract: catalogContract('join_request_deny', BACKEND_TOOLS.get('join_request_deny')?.description ?? '', { join_request_id: JOIN_REQUEST_ID_ARG }) },
+  join_request_list: { requests: [{ method: 'GET', path: '/v2/workspaces/{workspace}/access-requests', query: ['status', 'kind', 'page', 'page_size'], when: 'workspace' }, { method: 'GET', path: '/v2/projects/{project}/access-requests', query: ['status', 'kind', 'page', 'page_size'], when: 'project' }], oneWhen: true, renames: { page_size: 'limit' }, requires: WORKSPACE_ROLE.joinReview },
   limit_policy_get: { requests: [{ method: 'GET', path: '/api/limit-policies/{policy_id}/' }] },
   limit_policy_list: { requests: [{ method: 'GET', path: '/api/limit-policies/', query: ['sort_by', 'page', 'page_size'] }] },
   limit_policy_state_list: { requests: [{ method: 'POST', path: '/api/limit-policies/list/', query: ['sort_by', 'page', 'page_size'], body: ['filters'] }] },
@@ -370,9 +380,9 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   trace_get: { requests: [{ method: 'GET', path: '/api/traces/{trace_id}/', query: ['is_workspace_level', 'workspace'] }], dashedId: 'trace_id' },
   trace_list: { requests: [{ method: 'POST', path: '/api/traces/list/', query: ['page', 'page_size', 'sort_by', 'start_time', 'end_time', 'environment', 'is_workspace_level', 'workspace'], body: ['filters'] }] },
   trace_summary: { requests: [{ method: 'POST', path: '/clickhouse/traces/summary/', query: ['start_time', 'end_time', 'environment', 'is_workspace_level', 'workspace'], body: ['filters', 'topic_counts'] }] },
-  webhook_config_create: { requests: [{ method: 'POST', path: '/api/webhooks/', body: ['name', 'url', 'event_type', 'organization_key', 'active'] }] },
-  webhook_config_get: { requests: [{ method: 'GET', path: '/api/webhooks/{webhook_id}/' }] },
-  webhook_config_update: { requests: [{ method: 'PATCH', path: '/api/webhooks/{webhook_id}/', body: ['name', 'url', 'event_type', 'organization_key', 'active'] }] },
+  webhook_config_create: { requests: [{ method: 'POST', path: '/v2/webhooks', body: ['name', 'url', 'event_type', 'organization_key', 'active'] }], renames: { active: 'is_active', organization_key: 'api_key' } },
+  webhook_config_get: { requests: [{ method: 'GET', path: '/v2/webhooks/{webhook_id}' }] },
+  webhook_config_update: { requests: [{ method: 'PATCH', path: '/v2/webhooks/{webhook_id}', body: ['name', 'url', 'event_type', 'organization_key', 'active'] }], renames: { active: 'is_active', organization_key: 'api_key' } },
   workspace_billing_breakdown_get: { requests: [{ method: 'GET', path: '/api/workspaces/{workspace}/billing/breakdown/', query: ['start_time', 'end_time'] }], requires: WORKSPACE_ROLE.billing },
   workspace_billing_get: { requests: [{ method: 'GET', path: '/api/workspaces/{workspace}/billing/' }], requires: WORKSPACE_ROLE.billing },
   workspace_credit_transaction_list: { requests: [{ method: 'GET', path: '/api/workspaces/{workspace}/credit-transactions/list/', query: ['page', 'page_size'] }], requires: WORKSPACE_ROLE.billing },
@@ -380,11 +390,50 @@ export const BACKEND_ROUTES: Readonly<Record<string, BackendRoute>> = {
   workspace_limit_get: { requests: [{ method: 'GET', path: '/api/workspaces/{workspace}/limits/' }], requires: WORKSPACE_ROLE.admin },
   workspace_list: { requests: [{ method: 'POST', path: '/api/workspaces/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }], requires: WORKSPACE_ROLE.signIn },
   workspace_member_invite: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/members/', body: ['email', 'role', 'project_id'] }], requires: WORKSPACE_ROLE.admin },
-  workspace_member_list: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/members/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }], requires: WORKSPACE_ROLE.admin },
-  workspace_member_remove: { requests: [{ method: 'DELETE', path: '/api/workspaces/{workspace}/members/{workspace_member_id}/' }], destructive: true, requires: WORKSPACE_ROLE.admin, confirm: 'workspace_member_id' },
+  workspace_member_list: { requests: [{ method: 'GET', path: '/v2/workspaces/{workspace}/members', query: ['search', 'page', 'page_size'] }], renames: { page_size: 'limit' }, requires: WORKSPACE_ROLE.admin, contract: catalogContract('workspace_member_list', WORKSPACE_MEMBER_LIST_DESCRIPTION, { search: { type: 'string', description: 'Filter members by email or name.' } }) },
+  workspace_member_remove: { requests: [{ method: 'DELETE', path: '/v2/workspaces/{workspace}/members/{workspace_member_id}' }], destructive: true, requires: WORKSPACE_ROLE.admin, confirm: 'workspace_member_id', contract: catalogContract('workspace_member_remove', WORKSPACE_MEMBER_REMOVE_DESCRIPTION, { workspace_member_id: WORKSPACE_MEMBER_ID_ARG }) },
   workspace_project_access_grant: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/project-access/', body: ['email', 'project_id', 'role'] }], requires: WORKSPACE_ROLE.admin },
-  workspace_project_access_revoke: { requests: [{ method: 'DELETE', path: '/api/workspaces/{workspace}/project-access/{role_id}/' }], destructive: true, requires: WORKSPACE_ROLE.admin, confirm: 'role_id' },
-  workspace_project_access_update: { requests: [{ method: 'PATCH', path: '/api/workspaces/{workspace}/project-access/{role_id}/', body: ['role'] }], destructive: true, requires: WORKSPACE_ROLE.admin },
+  workspace_project_access_revoke: {
+    requests: [{ method: 'DELETE', path: '/v2/workspaces/{workspace}/members/{workspace_member_id}/projects/{project_id}' }],
+    destructive: true,
+    requires: WORKSPACE_ROLE.admin,
+    confirm: 'project_id',
+    contract: {
+      name: 'workspace_project_access_revoke',
+      description: WORKSPACE_PROJECT_ACCESS_REVOKE_DESCRIPTION,
+      readOnly: false,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          workspace: WORKSPACE_ARG,
+          workspace_member_id: WORKSPACE_MEMBER_ID_ARG,
+          project_id: PROJECT_ID_ARG,
+          user_confirmation: { type: 'string', description: 'The exact project_id, as the user typed it to confirm.' },
+        },
+        required: ['workspace', 'workspace_member_id', 'project_id', 'user_confirmation'],
+      },
+    },
+  },
+  workspace_project_access_update: {
+    requests: [{ method: 'PATCH', path: '/v2/workspaces/{workspace}/members/{workspace_member_id}/projects/{project_id}', body: ['role'] }],
+    destructive: true,
+    requires: WORKSPACE_ROLE.admin,
+    contract: {
+      name: 'workspace_project_access_update',
+      description: WORKSPACE_PROJECT_ACCESS_UPDATE_DESCRIPTION,
+      readOnly: false,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          workspace: WORKSPACE_ARG,
+          workspace_member_id: WORKSPACE_MEMBER_ID_ARG,
+          project_id: PROJECT_ID_ARG,
+          role: { type: 'string', description: 'New project role (role from workspace_role_list).' },
+        },
+        required: ['workspace', 'workspace_member_id', 'project_id', 'role'],
+      },
+    },
+  },
   workspace_project_list: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/projects/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }], requires: WORKSPACE_ROLE.member },
   workspace_subscription_list: { requests: [{ method: 'POST', path: '/api/workspaces/{workspace}/subscriptions/list/', query: ['page', 'page_size', 'sort_by'], body: ['filters'] }], requires: WORKSPACE_ROLE.billing },
 };

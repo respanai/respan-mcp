@@ -49,7 +49,7 @@ Ask the user to type the policy id to confirm, and pass it as user_confirmation;
 
 const WEBHOOK_CONFIG_LIST_DESCRIPTION = `List the project's webhooks, active and inactive unless active is set. Signing secrets are never returned.
 
-RETURNS per webhook: id, name, url, event_type, active, organization_key (the API key it is limited to, or null), created.`;
+RETURNS per webhook: id, name, url, event_type, is_active, api_key (the API key it is limited to, or null), created_at.`;
 
 const WEBHOOK_CONFIG_DELETE_DESCRIPTION = `DESTRUCTIVE: permanently delete a webhook; it stops receiving events at once. To pause it instead, use webhook_config_update with active false.
 
@@ -127,12 +127,12 @@ export const SETTINGS_ROUTES: Readonly<Record<string, BackendRoute>> = {
     },
   },
   webhook_config_list: {
-    requests: [{ method: 'GET', path: '/api/webhooks/', query: ['event_type', 'active'] }],
+    requests: [{ method: 'GET', path: '/v2/webhooks', query: ['event_type', 'active'] }],
     renames: { active: 'is_active' },
     contract: catalogContract('webhook_config_list', 'webhook_config_list', WEBHOOK_CONFIG_LIST_DESCRIPTION),
   },
   webhook_config_delete: {
-    requests: [{ method: 'DELETE', path: '/api/webhooks/{webhook_id}/' }],
+    requests: [{ method: 'DELETE', path: '/v2/webhooks/{webhook_id}' }],
     destructive: true,
     confirm: 'webhook_id',
     contract: catalogContract('webhook_config_delete', 'webhook_config_delete', WEBHOOK_CONFIG_DELETE_DESCRIPTION),
