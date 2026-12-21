@@ -55,7 +55,7 @@ function rpcResult(response: MockResponse): any {
 async function listTools(handler: (req: any, res: any) => Promise<unknown>, credential: string, url?: string) {
   const response = new MockResponse();
   await handler(rpc(credential, 'tools/list', {}, url), response as any);
-  return rpcResult(response).result.tools as { name: string; annotations: Record<string, unknown> }[];
+  return rpcResult(response).result.tools as { name: string; annotations: Record<string, unknown>; inputSchema: { properties?: Record<string, unknown> } }[];
 }
 
 const client = (credential: string, fetchMock: typeof fetch): AuthenticatedClient => ({
@@ -288,5 +288,25 @@ describe('callV2Tool', () => {
     expect(text.length).toBeLessThanOrEqual(V2_RESULT_MAX_CHARS);
     expect(JSON.parse(text).data.length).toBeLessThan(50);
     expect(JSON.parse(text).next_cursor).toBeNull();
+  });
+
+  it('exposes in_project only on non-workspace v2 tools for sign-in sessions and prefers it over the active project', async () => {
+    const jwtTools = await listTools(v2Handler, JWT);
+    expect(jwtTools.find((t) => t.name === 'prompts_list')?.inputSchema.properties).toHaveProperty('in_project');
+    const workspaceTool = jwtTools.find((t) => t.name.startsWith('workspaces_'));
+    expect(workspaceTool?.inputSchema.properties ?? {}).not.toHaveProperty('in_project');
+    const apiKeyTools = await listTools(v2Handler, API_KEY);
+    expect(apiKeyTools.find((t) => t.name === 'prompts_list')?.inputSchema.properties ?? {}).not.toHaveProperty('in_project');
+
+    const resolveActive = vi.fn(async () => PROJECT);
+    const fetchMock = vi.fn(async () => new Response('{"data":[]}', { status: 200 }));
+    await callV2Tool(client(JWT, fetchMock as any), toolNamed('prompts_list'), { in_project: 'proj-override' }, resolveActive);
+    expect(resolveActive).not.toHaveBeenCalled();
+    const headers = new Headers((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].headers);
+    expect(headers.get('X-Respan-Project-Id')).toBe('proj-override');
+
+    const apiKeyFetch = vi.fn(async () => new Response('{"data":[]}', { status: 200 }));
+    await callV2Tool(client(API_KEY, apiKeyFetch as any), toolNamed('prompts_list'), { in_project: 'proj-override' }, async () => undefined);
+    expect(new Headers((apiKeyFetch.mock.calls[0] as unknown as [string, RequestInit])[1].headers).has('X-Respan-Project-Id')).toBe(false);
   });
 });

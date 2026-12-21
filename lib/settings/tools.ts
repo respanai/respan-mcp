@@ -161,6 +161,7 @@ const projectPath = (projectId: string) => `/user/organization/${encodeURICompon
  * its own key to list.
  */
 async function currentProjectId(client: AuthenticatedClient): Promise<string> {
+  if (client.projectId) return client.projectId;
   let projectId: unknown;
   if (isSignInSession(client)) {
     const current = await rawFetch(client, CURRENT_PROJECT_PATH, { method: 'GET' }) as { unique_organization_id?: unknown } | null;

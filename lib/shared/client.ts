@@ -15,6 +15,17 @@ export interface AuthenticatedClient {
   // Used by rawFetch when set, so the hosted handler can see a backend 401 on
   // raw calls too and send the OAuth client back through login.
   fetch?: typeof fetch;
+  /** Runs this client's calls in this project instead of the account's active one. */
+  projectId?: string;
+}
+
+/** The backend scopes one request to the named project, without switching the user. */
+export const PROJECT_ID_HEADER = 'X-Respan-Project-Id';
+
+/** `client` with its calls run in `projectId`, when a non-empty string is given. */
+export function inProject(client: AuthenticatedClient, projectId: unknown): AuthenticatedClient {
+  const trimmed = typeof projectId === 'string' ? projectId.trim() : '';
+  return trimmed ? { ...client, projectId: trimmed } : client;
 }
 
 const DEFAULT_BASE_URL = 'https://api.respan.ai';
@@ -154,6 +165,7 @@ export async function rawFetchWithHeaders(
       ...init.headers,
       'Content-Type': 'application/json',
       Authorization: client.auth,
+      ...(client.projectId ? { [PROJECT_ID_HEADER]: client.projectId } : {}),
     },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });

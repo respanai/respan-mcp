@@ -9,8 +9,9 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
 import type { AuthenticatedClient } from "./client.js";
-import { requireClient } from "./client.js";
+import { inProject, isSignInSession, requireClient } from "./client.js";
 import { INTERNAL_RESPONSE_KEYS, budgetedJson, omitKeys, textResult } from "./tool-result.js";
 import { toZodShape, type JsonSchema } from "../generated/schema-to-zod.js";
 import catalog from "../generated/backend-tools.json" with { type: "json" };
@@ -44,6 +45,25 @@ const SHARED_ARGUMENT_DESCRIPTIONS: Readonly<Record<string, string>> = {
   page: 'Page number, 1-based.',
   page_size: 'Rows per page.',
 };
+
+/** The argument that runs one call in another project (signed-in sessions only). */
+export const PROJECT_ARGUMENT = 'in_project';
+export const PROJECT_ARGUMENT_DESCRIPTION =
+  'Project UUID (project_id from project_list) to run this call in. Default: the active project.';
+
+const PROJECT_ARGUMENT_FIELD = {
+  [PROJECT_ARGUMENT]: z.string().optional().describe(PROJECT_ARGUMENT_DESCRIPTION),
+};
+
+/** Adds `in_project` at runtime only for signed-in sessions, preserving Zod arg inference. */
+export function withProjectArgument<T extends z.ZodRawShape>(
+  client: AuthenticatedClient | null,
+  shape: T,
+): T & typeof PROJECT_ARGUMENT_FIELD {
+  return (client && isSignInSession(client)
+    ? { ...shape, ...PROJECT_ARGUMENT_FIELD }
+    : shape) as T & typeof PROJECT_ARGUMENT_FIELD;
+}
 
 /** The uncut contract of every registered tool, for tool_search `select:`. */
 export const FULL_CONTRACTS = new Map<string, Pick<BackendToolContract, 'description' | 'inputSchema'>>();
@@ -91,17 +111,22 @@ export function registerBackendTool(
     throw new Error(`registerBackendTool: '${name}' is not in lib/generated/backend-tools.json`);
   }
   FULL_CONTRACTS.set(name, { description: tool.description, inputSchema: tool.inputSchema });
+  const schema = compactSchema(tool.inputSchema) as JsonSchema;
+  const inputSchema = client && isSignInSession(client)
+    ? { ...schema, properties: { ...schema.properties, [PROJECT_ARGUMENT]: { type: 'string', description: PROJECT_ARGUMENT_DESCRIPTION } } }
+    : schema;
   server.registerTool(
     name,
     {
       title: toolTitle(name),
       description: compactText(tool.description, DESCRIPTION_MAX_CHARS),
-      inputSchema: toZodShape(compactSchema(tool.inputSchema) as JsonSchema),
+      inputSchema: toZodShape(inputSchema),
       annotations,
     },
     async (args: Record<string, unknown>) => {
-      const c = requireClient(client);
-      const data = await handler(c, (args ?? {}) as Record<string, any>);
+      const { [PROJECT_ARGUMENT]: projectId, ...toolArgs } = (args ?? {}) as Record<string, any>;
+      const c = inProject(requireClient(client), projectId);
+      const data = await handler(c, toolArgs);
       return textResult(budgetedJson(omitKeys(data, INTERNAL_RESPONSE_KEYS), BACKEND_TOOL_BUDGET));
     },
   );

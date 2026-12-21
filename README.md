@@ -121,7 +121,11 @@ the product's words (`PUBLIC_TOOL_NAMES`): threads are sessions (`session_list`,
 `session_get`, `session_summary`) and logs are spans (`span_list`, `span_get`,
 `span_summary`, `span_count`, `span_score_list`); the old names still work. Workspaces (the tier above projects) are read with
 `workspace_list`, `workspace_get`, `workspace_project_list` and
-`workspace_member_list` (OAuth sessions). A project was once called an organization; old tool
+`workspace_member_list` (OAuth sessions). A signed-in session (OAuth or
+`respan login`) can also run any single call in another project by passing
+`in_project` (a `project_id` from `project_list`); nothing outside that call
+changes, unlike `project_switch`, which moves the whole account. An API key is
+bound to its one project and has no such argument. A project was once called an organization; old tool
 names (`metrics_summary`, `org_switch`, `workspace_switch`, ...) stay callable
 through `lib/shared/tool-aliases.ts`.
 
