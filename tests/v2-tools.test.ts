@@ -121,6 +121,92 @@ describe('the v2 catalog', () => {
     expect(() => compileV2Tools(spec, [{ operationId: 'things_list' }])).toThrow(/not in the v2 spec/);
     expect(publicText('Shared with them (decision 2) by a grant')).toBe('Shared with them by a grant');
   });
+
+  it('flattens oneOf object request bodies with merged properties and intersected required fields', () => {
+    const spec = {
+      paths: {
+        '/v2/items:try': {
+          post: {
+            operationId: 'items_try',
+            requestBody: {
+              content: {
+                'application/json': {
+                  schema: {
+                    oneOf: [
+                      {
+                        type: 'object',
+                        required: ['kind', 'name', 'definition', 'inputs'],
+                        properties: {
+                          kind: { type: 'string', enum: ['llm', 'code'] },
+                          name: { type: 'string', minLength: 1, description: 'Item name.' },
+                          definition: { type: 'object', properties: { prompt: { type: 'string' } } },
+                          inputs: { type: 'object' },
+                        },
+                      },
+                      {
+                        type: 'object',
+                        required: ['kind', 'name', 'definition', 'row_id'],
+                        properties: {
+                          kind: { type: 'string', enum: ['behavior'], default: 'behavior' },
+                          name: { type: ['string', 'null'], maxLength: 128, description: 'Display name.' },
+                          definition: { type: 'string', minLength: 3 },
+                          row_id: { type: 'string' },
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+    const [tool] = compileV2Tools(spec, [{ operationId: 'items_try' }]);
+    expect(tool.bodyParams).toEqual(['kind', 'name', 'definition', 'inputs', 'row_id']);
+    expect(tool.inputSchema.required).toEqual(['kind', 'name', 'definition']);
+    expect(tool.inputSchema.properties.kind).toEqual({ type: 'string', enum: ['llm', 'code', 'behavior'], default: 'behavior' });
+    expect(tool.inputSchema.properties.name).toEqual({ type: ['string', 'null'], description: 'Item name.\n\nDisplay name.' });
+    expect(tool.inputSchema.properties.definition.oneOf).toEqual([
+      { type: 'object', properties: { prompt: { type: 'string' } } },
+      { type: 'string', minLength: 3 },
+    ]);
+  });
+
+  it('omits explicitly listed optional body parameters that collide with query parameters', () => {
+    const spec = {
+      paths: {
+        '/v2/items/{id}': {
+          patch: {
+            operationId: 'items_partial_update',
+            parameters: [
+              { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+              { name: 'kind', in: 'query', required: false, schema: { type: 'string' } },
+            ],
+            requestBody: {
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['name'],
+                    properties: {
+                      kind: { type: 'string' },
+                      name: { type: 'string' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+    expect(() => compileV2Tools(spec, [{ operationId: 'items_partial_update' }])).toThrow(/collision on kind/);
+    expect(() => compileV2Tools(spec, [{ operationId: 'items_partial_update', omitBodyParams: ['kind', 'name'] }])).toThrow(/cannot omit required/);
+    const [tool] = compileV2Tools(spec, [{ operationId: 'items_partial_update', omitBodyParams: ['kind'] }]);
+    expect(tool.queryParams).toEqual(['kind']);
+    expect(tool.bodyParams).toEqual(['name']);
+  });
 });
 
 describe('/mcp/v2', () => {
@@ -131,11 +217,11 @@ describe('/mcp/v2', () => {
     expect(names).toContain('project_list');
     expect(names).toEqual(expect.arrayContaining(['query_run', 'query_schema_get']));
     expect(tools.find((t) => t.name === 'query_run')?.annotations).toMatchObject({ readOnlyHint: true });
-    expect(names).not.toContain('behaviors_suggest');
+    expect(names).not.toContain('evaluators_suggest');
     expect(tools.find((t) => t.name === 'prompts_list')?.annotations).toMatchObject({ readOnlyHint: true });
     expect(tools.find((t) => t.name === 'prompts_destroy')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     expect(tools.find((t) => t.name === 'prompts_create')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
-    expect((await listTools(v2Handler, JWT)).map((tool) => tool.name)).toContain('behaviors_suggest');
+    expect((await listTools(v2Handler, JWT)).map((tool) => tool.name)).toContain('evaluators_suggest');
     const readOnly = (await listTools(v2ReadOnlyHandler, JWT, '/mcp/v2/readonly')).map((tool) => tool.name);
     expect(readOnly.sort()).toEqual([...V2_TOOLS.filter((tool) => tool.isReadOnly).map((tool) => tool.name), 'project_list', 'query_run', 'query_schema_get'].sort());
   });
