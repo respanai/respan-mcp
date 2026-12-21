@@ -21,9 +21,16 @@ const DEFAULT_BASE_URL = 'https://api.respan.ai';
 
 export function createClient(auth: AuthConfig, baseUrl?: string): AuthenticatedClient {
   const resolvedBaseUrl = baseUrl || auth.baseUrl || DEFAULT_BASE_URL;
+  const authHeader = `Bearer ${auth.token}`;
   return {
-    client: new RespanClient({ environment: resolvedBaseUrl }),
-    auth: `Bearer ${auth.token}`,
+    // @respan/respan-api 0.1.21 makes `authorization` a required option, but requests are signed
+    // from `respanApiKey`; pass the caller's credential so SDK calls never fall back to RESPAN_API_KEY.
+    client: new RespanClient({
+      environment: resolvedBaseUrl,
+      authorization: authHeader,
+      respanApiKey: auth.token,
+    }),
+    auth: authHeader,
     baseUrl: resolvedBaseUrl,
   };
 }
