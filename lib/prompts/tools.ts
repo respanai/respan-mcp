@@ -12,8 +12,8 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { passedArgs, registerBackendTool } from '../shared/backend-tool.js';
-import { rawFetch, rawFetchWithHeaders, requireClient, type AuthenticatedClient } from '../shared/client.js';
+import { PROJECT_ARGUMENT, passedArgs, registerBackendTool, withProjectArgument } from '../shared/backend-tool.js';
+import { inProject, rawFetch, rawFetchWithHeaders, requireClient, type AuthenticatedClient } from '../shared/client.js';
 import { ADDITIVE_WRITE_TOOL, DESTRUCTIVE_TOOL } from '../shared/tool-policy.js';
 import { READ_ONLY_WORKSPACE_TOOL, textResult } from '../shared/tool-result.js';
 
@@ -86,17 +86,17 @@ export function registerPromptTools(server: McpServer, client: AuthenticatedClie
     {
       title: 'Run prompt (Playground)',
       description: PROMPT_RUN_DESCRIPTION,
-      inputSchema: {
+      inputSchema: withProjectArgument(client, {
         prompt_id: z.string().describe('The prompt to run (prompt_id from prompt_list).'),
         version: z.union([z.number().int(), z.literal(LATEST_VERSION)]).optional()
           .describe('A version number (drafts included) or "latest". Omit to run the deployed version.'),
         variables: z.record(z.any()).optional()
           .describe('Values for the {{name}} placeholders, e.g. {"user_input": "Hi"}. Omitted ones keep their saved values.'),
-      },
+      }),
       annotations: ADDITIVE_WRITE_TOOL,
     },
     async (args) => {
-      const c = requireClient(client);
+      const c = inProject(requireClient(client), args[PROJECT_ARGUMENT]);
       const promptId = args.prompt_id;
       const resolved = await versionToRun(c, promptId, args.version);
       if (typeof resolved === 'string') return errorResult(resolved);

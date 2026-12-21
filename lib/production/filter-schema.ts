@@ -8,7 +8,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AuthenticatedClient } from "../shared/client.js";
-import { rawFetch, requireClient, withoutNextStep } from "../shared/client.js";
+import { inProject, rawFetch, requireClient, withoutNextStep } from "../shared/client.js";
+import { PROJECT_ARGUMENT, withProjectArgument } from "../shared/backend-tool.js";
 import { READ_ONLY_WORKSPACE_TOOL, textResult } from "../shared/tool-result.js";
 
 const FILTER_SCHEMA_PATH = "/api/request-logs/filter-schema/";
@@ -116,13 +117,13 @@ export function registerFilterSchemaTools(server: McpServer, client: Authenticat
 Call it when unsure of a field or value, or for vague asks like "slow" or "expensive": use a percentile as the threshold, e.g. latency gte p90. measured_over names the rows a percentile covers (e.g. log_type = 'chat'); add it as a condition too, or the threshold also matches rows outside it. Units: latency in seconds, cost in US dollars. A field can take several conditions, AND-ed: cost gte 0.05 and cost lt 1 is a range.
 
 Listed values can be partial: value_count is the total, metadata values are a sample, and metadata_filters_omitted counts unlisted keys. An unlisted value may still exist; 'metadata__<key>' works for any key. measurements.is_measured is false while a project or environment is first measured: filter from the descriptions now and call again later, not in a loop.`,
-      inputSchema: {
+      inputSchema: withProjectArgument(client, {
         environment: z.string().optional().describe("Measure values and percentiles in this environment only. Pass the environment the following span_list or span_summary call will use. Default: all environments."),
-      },
+      }),
       annotations: READ_ONLY_WORKSPACE_TOOL,
     },
     async (args) => {
-      const c = requireClient(client);
+      const c = inProject(requireClient(client), args[PROJECT_ARGUMENT]);
       let result: unknown;
       try {
         result = await rawFetch(c, FILTER_SCHEMA_PATH, {

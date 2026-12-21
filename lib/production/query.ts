@@ -7,7 +7,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AuthenticatedClient } from "../shared/client.js";
-import { rawFetch, requireClient } from "../shared/client.js";
+import { inProject, rawFetch, requireClient } from "../shared/client.js";
+import { PROJECT_ARGUMENT, withProjectArgument } from "../shared/backend-tool.js";
 import { READ_ONLY_WORKSPACE_TOOL, budgetedJson, textResult, truncateStrings } from "../shared/tool-result.js";
 
 const QUERY_PATH = "/api/query/";
@@ -55,7 +56,7 @@ export function registerQueryTools(server: McpServer, client: AuthenticatedClien
     {
       title: "Query run",
       description: QUERY_RUN_DESCRIPTION,
-      inputSchema: {
+      inputSchema: withProjectArgument(client, {
         query: z.string().min(1).describe("One SELECT, e.g. SELECT model, count() AS requests FROM spans GROUP BY model."),
         start_time: z.string().optional().describe("ISO 8601. Rows at or after this time."),
         end_time: z.string().optional().describe("ISO 8601. Rows before this time; after start_time."),
@@ -63,12 +64,12 @@ export function registerQueryTools(server: McpServer, client: AuthenticatedClien
         page_size: z.number().int().min(1).max(MAX_PAGE_SIZE).optional().describe("Rows per page. Default 100."),
         cursor: z.string().optional().describe("next_cursor of the previous page, with the same query."),
         ...workspaceArgs,
-      },
+      }),
       annotations: READ_ONLY_WORKSPACE_TOOL,
     },
     async (args) => {
-      const { is_workspace_level, workspace, ...body } = args;
-      const result = await rawFetch(requireClient(client), QUERY_PATH, {
+      const { is_workspace_level, workspace, [PROJECT_ARGUMENT]: projectId, ...body } = args;
+      const result = await rawFetch(inProject(requireClient(client), projectId), QUERY_PATH, {
         method: "POST",
         query: { is_workspace_level, workspace },
         body,
