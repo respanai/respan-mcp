@@ -69,10 +69,38 @@ describe('one tool per limit-policy action', () => {
   });
 
   it('reads webhook_list arguments under webhook_config_list', async () => {
-    const { client, call } = await fixture([{ body: [] }]);
+    const { client, call } = await fixture([{ body: { data: [] } }]);
     try {
       await client.callTool({ name: 'tool_run', arguments: { name: 'webhook_list', arguments: { is_active: true } } });
-      expect(call()).toMatchObject({ method: 'GET', path: '/api/webhooks/', query: { is_active: 'true' } });
+      expect(call()).toMatchObject({ method: 'GET', path: '/v2/webhooks', query: { is_active: 'true' } });
+    } finally { await client.close(); }
+  });
+
+  it('renames webhook write fields to v2 names', async () => {
+    const { client, call } = await fixture([{ body: { id: 'wh-1' } }]);
+    try {
+      await client.callTool({ name: 'webhook_config_create', arguments: { url: 'https://example.com/hook', active: false, organization_key: 'pk_1' } });
+      await client.callTool({ name: 'webhook_config_update', arguments: { webhook_id: 'wh-1', active: true, organization_key: null } });
+      expect(call(0)).toEqual({ method: 'POST', path: '/v2/webhooks', query: {}, body: { url: 'https://example.com/hook', is_active: false, api_key: 'pk_1' } });
+      expect(call(1)).toEqual({ method: 'PATCH', path: '/v2/webhooks/wh-1', query: {}, body: { is_active: true, api_key: null } });
+    } finally { await client.close(); }
+  });
+
+  it('routes export job tools and integration updates to v2', async () => {
+    const { client, call } = await fixture([{ body: { data: [] } }]);
+    try {
+      await client.callTool({ name: 'export_job_list', arguments: { page: 2, page_size: 10 } });
+      await client.callTool({ name: 'export_job_get', arguments: { export_job_id: 'exp-1' } });
+      await client.callTool({ name: 'export_job_chunk_list', arguments: { export_job_id: 'exp-1' } });
+      await client.callTool({ name: 'export_job_cancel', arguments: { export_job_id: 'exp-1' } });
+      await client.callTool({ name: 'export_job_delete', arguments: { export_job_id: 'exp-1', user_confirmation: 'exp-1' } });
+      await client.callTool({ name: 'integration_update', arguments: { integration: 'pk-1', title: 'Primary OpenAI' } });
+      expect(call(0)).toEqual({ method: 'GET', path: '/v2/export-jobs', query: { page: '2', limit: '10' }, body: undefined });
+      expect(call(1)).toEqual({ method: 'GET', path: '/v2/export-jobs/exp-1', query: {}, body: undefined });
+      expect(call(2)).toEqual({ method: 'GET', path: '/v2/export-jobs/exp-1/files', query: {}, body: undefined });
+      expect(call(3)).toEqual({ method: 'POST', path: '/v2/export-jobs/exp-1:cancel', query: {}, body: undefined });
+      expect(call(4)).toEqual({ method: 'DELETE', path: '/v2/export-jobs/exp-1', query: {}, body: undefined });
+      expect(call(5)).toEqual({ method: 'PATCH', path: '/v2/provider-keys/pk-1', query: {}, body: { name: 'Primary OpenAI' } });
     } finally { await client.close(); }
   });
 });
@@ -96,23 +124,23 @@ describe('destructive settings tools', () => {
   });
 
   it('sends a delete whose user_confirmation matches the id, without the confirmation', async () => {
-    const { client, call } = await fixture([{ status: 200, body: {} }]);
+    const { client, call } = await fixture([{ status: 204, body: {} }]);
     try {
-      await client.callTool({ name: 'webhook_config_delete', arguments: { webhook_id: '6', user_confirmation: '6' } });
-      expect(call()).toEqual({ method: 'DELETE', path: '/api/webhooks/6/', query: {}, body: undefined });
+      await client.callTool({ name: 'webhook_config_delete', arguments: { webhook_id: 'wh-6', user_confirmation: 'wh-6' } });
+      expect(call()).toEqual({ method: 'DELETE', path: '/v2/webhooks/wh-6', query: {}, body: undefined });
     } finally { await client.close(); }
   });
 
   it('confirms an integration delete by the integration name it reads first', async () => {
-    const integration = { body: { id: 7, name: 'openai-prod' } };
-    const { client, call, fetch } = await fixture([integration, integration, { body: {} }]);
+    const integration = { body: { id: 'pk-7', name: 'openai-prod' } };
+    const { client, call, fetch } = await fixture([integration, integration, { status: 204, body: {} }]);
     try {
-      const refused = await client.callTool({ name: 'integration_delete', arguments: { integration: '7', user_confirmation: '7' } });
+      const refused = await client.callTool({ name: 'integration_delete', arguments: { integration: 'pk-7', user_confirmation: 'pk-7' } });
       expect(refused.isError).toBe(true);
       expect(fetch).toHaveBeenCalledTimes(1);
-      await client.callTool({ name: 'integration_delete', arguments: { integration: '7', user_confirmation: 'openai-prod' } });
-      expect(call(1)).toMatchObject({ method: 'GET', path: '/api/integrations/7/' });
-      expect(call(2)).toMatchObject({ method: 'DELETE', path: '/api/integrations/7/' });
+      await client.callTool({ name: 'integration_delete', arguments: { integration: 'pk-7', user_confirmation: 'openai-prod' } });
+      expect(call(1)).toMatchObject({ method: 'GET', path: '/v2/provider-keys/pk-7' });
+      expect(call(2)).toMatchObject({ method: 'DELETE', path: '/v2/provider-keys/pk-7' });
     } finally { await client.close(); }
   });
 

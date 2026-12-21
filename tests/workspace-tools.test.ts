@@ -43,22 +43,53 @@ describe('workspace tools', () => {
   });
 
   it("change a member's workspace role", async () => {
-    const { client, call } = await fixture([{ body: { workspace_member_id: 5, role: 'guest' } }]);
+    const { client, call } = await fixture([{ body: { id: 'mem-5', role: 'guest' } }]);
     try {
-      await client.callTool({ name: 'workspace_member_update', arguments: { workspace: WS, workspace_member_id: 5, role: 'guest' } });
-      expect(call()).toEqual({ method: 'PATCH', path: `/api/workspaces/${WS}/members/5/`, query: {}, body: { role: 'guest' } });
+      await client.callTool({ name: 'workspace_member_update', arguments: { workspace: WS, workspace_member_id: 'mem-5', role: 'guest' } });
+      expect(call()).toEqual({ method: 'PATCH', path: `/v2/workspaces/${WS}/members/mem-5`, query: {}, body: { role: 'guest' } });
+    } finally { await client.close(); }
+  });
+
+  it('lists workspace members and updates or revokes project access on v2', async () => {
+    const { client, fetch, call } = await fixture([{ body: { data: [] } }]);
+    try {
+      await client.callTool({ name: 'workspace_member_list', arguments: { workspace: WS, search: 'ada', page: 1, page_size: 20 } });
+      await client.callTool({ name: 'workspace_project_access_update', arguments: { workspace: WS, workspace_member_id: 'mem-5', project_id: 'proj-2', role: 'admin' } });
+      const refused = await client.callTool({ name: 'workspace_project_access_revoke', arguments: { workspace: WS, workspace_member_id: 'mem-5', project_id: 'proj-2', user_confirmation: 'wrong' } });
+      expect(refused.isError).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      await client.callTool({ name: 'workspace_project_access_revoke', arguments: { workspace: WS, workspace_member_id: 'mem-5', project_id: 'proj-2', user_confirmation: 'proj-2' } });
+      expect(call(0)).toEqual({ method: 'GET', path: `/v2/workspaces/${WS}/members`, query: { search: 'ada', page: '1', limit: '20' }, body: undefined });
+      expect(call(1)).toEqual({ method: 'PATCH', path: `/v2/workspaces/${WS}/members/mem-5/projects/proj-2`, query: {}, body: { role: 'admin' } });
+      expect(call(2)).toEqual({ method: 'DELETE', path: `/v2/workspaces/${WS}/members/mem-5/projects/proj-2`, query: {}, body: undefined });
+    } finally { await client.close(); }
+  });
+
+  it('lists, approves and denies join requests on v2', async () => {
+    const { client, call } = await fixture([{ body: { data: [] } }]);
+    try {
+      await client.callTool({ name: 'join_request_list', arguments: { workspace: WS, status: 'pending', page_size: 10 } });
+      await client.callTool({ name: 'join_request_list', arguments: { project: 'proj-2', kind: 'project_join' } });
+      const both = await client.callTool({ name: 'join_request_list', arguments: { workspace: WS, project: 'proj-2' } });
+      expect(both.isError).toBe(true);
+      await client.callTool({ name: 'join_request_approve', arguments: { join_request_id: 'req-9' } });
+      await client.callTool({ name: 'join_request_deny', arguments: { join_request_id: 'req-9' } });
+      expect(call(0)).toEqual({ method: 'GET', path: `/v2/workspaces/${WS}/access-requests`, query: { status: 'pending', limit: '10' }, body: undefined });
+      expect(call(1)).toEqual({ method: 'GET', path: '/v2/projects/proj-2/access-requests', query: { kind: 'project_join' }, body: undefined });
+      expect(call(2)).toEqual({ method: 'POST', path: '/v2/access-requests/req-9:approve', query: {}, body: undefined });
+      expect(call(3)).toEqual({ method: 'POST', path: '/v2/access-requests/req-9:deny', query: {}, body: undefined });
     } finally { await client.close(); }
   });
 
   it('claim, list and verify a domain', async () => {
-    const { client, call } = await fixture([{ body: { id: 9 } }]);
+    const { client, call } = await fixture([{ body: { id: 'dom-9' } }]);
     try {
       await client.callTool({ name: 'workspace_domain_create', arguments: { domain: 'acme.com' } });
-      await client.callTool({ name: 'workspace_domain_list', arguments: {} });
-      await client.callTool({ name: 'workspace_domain_verify', arguments: { domain_id: 9 } });
-      expect(call(0)).toEqual({ method: 'POST', path: '/organization/verifications/', query: {}, body: { domain: 'acme.com' } });
-      expect(call(1)).toMatchObject({ method: 'GET', path: '/organization/verifications/' });
-      expect(call(2)).toMatchObject({ method: 'POST', path: '/organization/verifications/9/checks/' });
+      await client.callTool({ name: 'workspace_domain_list', arguments: { page: 1, page_size: 15 } });
+      await client.callTool({ name: 'workspace_domain_verify', arguments: { domain_id: 'dom-9' } });
+      expect(call(0)).toEqual({ method: 'POST', path: '/v2/domain-verifications', query: {}, body: { domain: 'acme.com' } });
+      expect(call(1)).toMatchObject({ method: 'GET', path: '/v2/domain-verifications', query: { page: '1', limit: '15' } });
+      expect(call(2)).toMatchObject({ method: 'POST', path: '/v2/domain-verifications/dom-9:verify' });
     } finally { await client.close(); }
   });
 
@@ -94,23 +125,23 @@ describe('workspace tools', () => {
     const { client, fetch, call } = await fixture([{ status: 204, body: {} }]);
     try {
       for (const [name, args] of [
-        ['workspace_member_remove', { workspace: WS, workspace_member_id: '5' }],
-        ['workspace_project_access_revoke', { workspace: WS, role_id: '3', user_confirmation: '4' }],
+        ['workspace_member_remove', { workspace: WS, workspace_member_id: 'mem-5' }],
+        ['workspace_project_access_revoke', { workspace: WS, workspace_member_id: 'mem-5', project_id: 'proj-3', user_confirmation: 'proj-4' }],
       ] as const) {
         const result = await client.callTool({ name, arguments: args });
         expect(result.isError, name).toBe(true);
         expect(text(result), name).toContain('user_confirmation');
       }
       expect(fetch).not.toHaveBeenCalled();
-      await client.callTool({ name: 'workspace_member_remove', arguments: { workspace: WS, workspace_member_id: '5', user_confirmation: '5' } });
-      expect(call()).toEqual({ method: 'DELETE', path: `/api/workspaces/${WS}/members/5/`, query: {}, body: undefined });
+      await client.callTool({ name: 'workspace_member_remove', arguments: { workspace: WS, workspace_member_id: 'mem-5', user_confirmation: 'mem-5' } });
+      expect(call()).toEqual({ method: 'DELETE', path: `/v2/workspaces/${WS}/members/mem-5`, query: {}, body: undefined });
     } finally { await client.close(); }
   });
 
   it('say who may call the tool when the backend refuses', async () => {
     const { client } = await fixture([{ status: 403, body: { detail: 'You do not have permission to perform this action.' } }]);
     try {
-      const result = await client.callTool({ name: 'workspace_member_update', arguments: { workspace: WS, workspace_member_id: 5, role: 'guest' } });
+      const result = await client.callTool({ name: 'workspace_member_update', arguments: { workspace: WS, workspace_member_id: 'mem-5', role: 'guest' } });
       expect(result.isError).toBe(true);
       expect(text(result)).toContain('This tool needs an OAuth sign-in by a workspace admin or owner');
       expect(text(result)).toContain('Next step:');
@@ -145,9 +176,9 @@ describe('workspace tools', () => {
 
 describe('workspace_domain_verify', () => {
   it('says to publish the record, not to fix the arguments, on a DNS miss', async () => {
-    const { client } = await fixture([{ status: 400, body: { id: 9, status: 'failed', message: 'TXT record not found.' } }]);
+    const { client } = await fixture([{ status: 400, body: { id: 'dom-9', status: 'failed', message: 'TXT record not found.' } }]);
     try {
-      const result = await client.callTool({ name: 'workspace_domain_verify', arguments: { domain_id: 9 } });
+      const result = await client.callTool({ name: 'workspace_domain_verify', arguments: { domain_id: 'dom-9' } });
       expect(result.isError).toBe(true);
       expect(text(result)).toContain('TXT record not found.');
       expect(text(result)).toContain('publish txt_record');

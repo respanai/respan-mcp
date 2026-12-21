@@ -31,11 +31,11 @@ const WORKSPACE_ROLE_LIST_DESCRIPTION = `List the roles a member can hold: the r
 
 RETURNS per role: role (the value the other tools take), label, description, scopes (workspace and/or project: where the role can be held), is_assignable (false for owner, which is transferred, never assigned) and area_access (each product area with manage, view, per_project or no_access).`;
 
-const WORKSPACE_MEMBER_UPDATE_DESCRIPTION = `Change one member's workspace role. Take workspace_member_id from workspace_member_list and the role from workspace_role_list (a role whose scopes include workspace). Project roles are changed with workspace_project_access_update instead.
+const WORKSPACE_MEMBER_UPDATE_DESCRIPTION = `Change one member's workspace role. Take workspace_member_id (id) from workspace_member_list and the role from workspace_role_list (a role whose scopes include workspace). Project roles are changed with workspace_project_access_update instead.
 
 Refused: a member at or above your own level, the owner, demoting the last workspace admin, and on a free plan any role other than admin or guest.
 
-RETURNS the member: workspace_member_id, email, role.`;
+RETURNS the member: id, email, role.`;
 
 const WORKSPACE_DOMAIN_LIST_DESCRIPTION = `List the current project's claimed email domains and their verification status: the Domains page. A verified domain lets people with that email ask to join the workspace; workspace_get shows the domain bound to the workspace and domain_join_role.
 
@@ -47,7 +47,7 @@ The answer's txt_record is the DNS TXT value the customer publishes on the domai
 
 RETURNS the claim: id, domain, status (pending), txt_record, expires_at.`;
 
-const WORKSPACE_DOMAIN_VERIFY_DESCRIPTION = `Look up a claimed domain's DNS TXT record now, after the customer published txt_record. A match verifies the domain and, for a workspace admin, binds it to the workspace; a miss is an error carrying the claim and a message, and nothing changes.
+const WORKSPACE_DOMAIN_VERIFY_DESCRIPTION = `Look up a claimed domain's DNS TXT record now, after the customer published txt_record. A match verifies the domain and, for a workspace admin, binds it to the workspace. Returns 200 with the claim's new \`status\` and a \`message\` whether the check passed or failed.
 
 RETURNS the claim with its new status and a message.`;
 
@@ -68,8 +68,8 @@ export function catalogContract(source: string, description: string, extra: Reco
   };
 }
 
-const MEMBER_PATH = '/api/workspaces/{workspace}/members/{workspace_member_id}/';
-const VERIFICATIONS_PATH = '/organization/verifications/';
+const MEMBER_PATH = '/v2/workspaces/{workspace}/members/{workspace_member_id}';
+const VERIFICATIONS_PATH = '/v2/domain-verifications';
 
 export const WORKSPACE_ROUTES: Readonly<Record<string, BackendRoute>> = {
   workspace_role_list: {
@@ -94,7 +94,7 @@ export const WORKSPACE_ROUTES: Readonly<Record<string, BackendRoute>> = {
         type: 'object',
         properties: {
           workspace: WORKSPACE_ARG,
-          workspace_member_id: { type: 'integer', description: 'Workspace member id (workspace_member_id from workspace_member_list).' },
+          workspace_member_id: { type: 'string', description: 'Workspace member id (id from workspace_member_list).' },
           role: { type: 'string', description: 'New workspace role (role from workspace_role_list), e.g. admin, member, developer, billing or guest.' },
         },
         required: ['workspace', 'workspace_member_id', 'role'],
@@ -103,6 +103,7 @@ export const WORKSPACE_ROUTES: Readonly<Record<string, BackendRoute>> = {
   },
   workspace_domain_list: {
     requests: [{ method: 'GET', path: VERIFICATIONS_PATH, query: ['page', 'page_size'] }],
+    renames: { page_size: 'limit' },
     requires: WORKSPACE_ROLE.projectMember,
     contract: {
       name: 'workspace_domain_list',
@@ -133,7 +134,7 @@ export const WORKSPACE_ROUTES: Readonly<Record<string, BackendRoute>> = {
     },
   },
   workspace_domain_verify: {
-    requests: [{ method: 'POST', path: `${VERIFICATIONS_PATH}{domain_id}/checks/`, body: [] }],
+    requests: [{ method: 'POST', path: `${VERIFICATIONS_PATH}/{domain_id}:verify`, body: [] }],
     // A DNS miss is a 400 carrying the claim and a message; the arguments were right.
     nextSteps: { 400: 'The TXT record was not found yet. Ask the user to publish txt_record on the domain (DNS can take a while), then call workspace_domain_verify again with the same domain_id.' },
     requires: WORKSPACE_ROLE.projectAdmin,
@@ -143,7 +144,7 @@ export const WORKSPACE_ROUTES: Readonly<Record<string, BackendRoute>> = {
       readOnly: false,
       inputSchema: {
         type: 'object',
-        properties: { domain_id: { type: 'integer', description: 'The claim id (id from workspace_domain_list).' } },
+        properties: { domain_id: { type: 'string', description: 'The claim id (id from workspace_domain_list).' } },
         required: ['domain_id'],
       },
     },
