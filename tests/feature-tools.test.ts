@@ -659,3 +659,46 @@ describe('dashboard metric tools', () => {
     } finally { await client.close(); }
   });
 });
+
+describe('trace_summary group_by and behavior options', () => {
+  it('exposes and forwards group_by, paging, and behavior options', async () => {
+    const { client, call } = await fixture([{ body: { results: [], count: 0 } }]);
+    try {
+      const search = await client.callTool({ name: 'tool_search', arguments: { keywords: 'select:trace_summary' } });
+      const [tool] = JSON.parse(text(search)).tools as Array<{ inputSchema: { properties: Record<string, unknown> } }>;
+      for (const arg of ['group_by', 'page', 'page_size', 'behavior_columns', 'is_including_behavior_final_score']) {
+        expect(tool.inputSchema.properties).toHaveProperty(arg);
+      }
+      await client.callTool({
+        name: 'tool_run',
+        arguments: {
+          name: 'trace_summary',
+          arguments: {
+            ...window,
+            group_by: 'metadata__version',
+            page: 2,
+            page_size: 10,
+            filters: { metadata__config: { operator: '', value: 'support-bot' } },
+            behavior_columns: ['b1'],
+            is_including_behavior_final_score: true,
+          },
+        },
+      });
+      expect(call()).toEqual({
+        method: 'POST',
+        path: '/clickhouse/traces/summary/',
+        query: {
+          ...window,
+          group_by: 'metadata__version',
+          page: '2',
+          page_size: '10',
+        },
+        body: {
+          filters: { metadata__config: { operator: '', value: 'support-bot' } },
+          behavior_columns: ['b1'],
+          is_including_behavior_final_score: true,
+        },
+      });
+    } finally { await client.close(); }
+  });
+});
