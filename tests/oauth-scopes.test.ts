@@ -14,7 +14,6 @@ import {
 } from '../lib/oauth/scopes.js';
 import { resetSessionStoreForTests, setSessionStoreForTests } from '../lib/oauth/store-factory.js';
 import { createMcpHandler, createServer } from '../lib/shared/mcp-handler.js';
-import { TOOL_ALIASES } from '../lib/shared/tool-aliases.js';
 import { hiddenWriteToolsOf, removeWriteTools } from '../lib/shared/tool-policy.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import authorizationServerMetadata from '../api/well-known/oauth-authorization-server.js';
@@ -231,9 +230,9 @@ describe('scopes on the hosted /mcp endpoint', () => {
     setSessionStoreForTests(store);
     const { pair } = await issue(store, { isWriteApproved: false });
     const names = await toolNames(pair.access_token);
-    expect(names).toContain('span_list');
-    expect(names).toContain('prompt_get');
-    for (const write of ['prompt_deploy', 'prompt_create', 'monitor_delete', 'behavior_settings_update', 'workspace_switch']) {
+    expect(names).toContain('prompts_list');
+    expect(names).toContain('prompts_retrieve');
+    for (const write of ['prompts_deploy', 'prompts_create', 'workflows_destroy', 'guardrail_settings_partial_update', 'project_switch']) {
       expect(names, write).not.toContain(write);
     }
   });
@@ -244,7 +243,7 @@ describe('scopes on the hosted /mcp endpoint', () => {
     const { pair } = await issue(store, { isWriteApproved: false });
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const response = new MockResponse();
-    await handler(rpc(pair.access_token, 'tools/call', { name: 'prompt_deploy', arguments: { prompt_id: 'p1' } }), response as any);
+    await handler(rpc(pair.access_token, 'tools/call', { name: 'prompts_deploy', arguments: { id: 'p1' } }), response as any);
 
     const { id, result } = rpcResult(response);
     expect(id).toBe(7);
@@ -258,7 +257,7 @@ describe('scopes on the hosted /mcp endpoint', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('refuses a write tool called by its old name with insufficient_scope', async () => {
+  it('returns a self-healing tool_replaced hint for a retired v1 tool name without calling the backend', async () => {
     const store = new InMemorySessionStore();
     setSessionStoreForTests(store);
     const { pair } = await issue(store, { isWriteApproved: false });
@@ -266,7 +265,9 @@ describe('scopes on the hosted /mcp endpoint', () => {
     const response = new MockResponse();
     await handler(rpc(pair.access_token, 'tools/call', { name: 'deploy_prompt_version', arguments: {} }), response as any);
 
-    expect(JSON.parse(rpcResult(response).result.content[0].text).error.code).toBe('insufficient_scope');
+    const error = JSON.parse(rpcResult(response).result.content[0].text).error;
+    expect(error.code).toBe('tool_replaced');
+    expect(error.message).toContain('prompts_deploy');
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -277,8 +278,8 @@ describe('scopes on the hosted /mcp endpoint', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const request = rpc(pair.access_token, 'tools/call', {});
     request.body = [
-      { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'prompt_deploy', arguments: {} } },
-      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'monitor_delete', arguments: {} } },
+      { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'prompts_deploy', arguments: {} } },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'workflows_destroy', arguments: {} } },
     ];
     const response = new MockResponse();
     await handler(request, response as any);
@@ -295,7 +296,7 @@ describe('scopes on the hosted /mcp endpoint', () => {
     const store = new InMemorySessionStore();
     setSessionStoreForTests(store);
     const { pair } = await issue(store, { isWriteApproved: false });
-    const request = rpc(pair.access_token, 'tools/call', { name: 'prompt_deploy', arguments: {} });
+    const request = rpc(pair.access_token, 'tools/call', { name: 'prompts_deploy', arguments: {} });
     delete request.body.id;
     const response = new MockResponse();
     await handler(request, response as any);
@@ -308,29 +309,28 @@ describe('scopes on the hosted /mcp endpoint', () => {
     setSessionStoreForTests(store);
     const { pair } = await issue(store, { isWriteApproved: true });
     const names = await toolNames(pair.access_token);
-    expect(names).toContain('prompt_deploy');
-    expect(names).toContain('span_list');
+    expect(names).toContain('prompts_deploy');
+    expect(names).toContain('prompts_list');
   });
 
   it('leaves pre-scope sessions at full access, and the kill switch makes them read-only', async () => {
     const store = new InMemorySessionStore();
     setSessionStoreForTests(store);
     const pair = await issueLegacy(store);
-    expect(await toolNames(pair.access_token)).toContain('prompt_deploy');
+    expect(await toolNames(pair.access_token)).toContain('prompts_deploy');
 
     process.env[LEGACY_SCOPE_ENV] = 'read';
-    expect(await toolNames(pair.access_token)).not.toContain('prompt_deploy');
+    expect(await toolNames(pair.access_token)).not.toContain('prompts_deploy');
   });
 
   it('does not filter API keys, whose permissions the backend enforces', async () => {
     setSessionStoreForTests(new InMemorySessionStore());
-    expect(await toolNames('AbCdEfGh.0123456789abcdef0123456789abcdef')).toContain('prompt_deploy');
+    expect(await toolNames('AbCdEfGh.0123456789abcdef0123456789abcdef')).toContain('prompts_deploy');
   });
 });
 
 describe('the read-only gate covers the whole tool surface', () => {
   const handler = createMcpHandler('https://api.respan.ai', '/.well-known/oauth-protected-resource', 'platform');
-  const API_KEY = 'AbCdEfGh.0123456789abcdef0123456789abcdef';
 
   beforeEach(async () => {
     process.env.OAUTH_SECRET = SECRET;
@@ -349,19 +349,28 @@ describe('the read-only gate covers the whole tool surface', () => {
     return rpcResult(response).result.tools;
   }
 
-  async function readOnlyToken(): Promise<string> {
+  async function oauthToken(isWriteApproved: boolean): Promise<string> {
     const store = new InMemorySessionStore();
     setSessionStoreForTests(store);
-    return (await issue(store, { isWriteApproved: false })).pair.access_token;
+    return (await issue(store, { isWriteApproved })).pair.access_token;
+  }
+
+  async function readOnlyToken(): Promise<string> {
+    return oauthToken(false);
+  }
+
+  async function fullOAuthToken(): Promise<string> {
+    return oauthToken(true);
   }
 
   /**
-   * Every tool createServer registers. tools/list over HTTP must return all of
-   * them, so the gate is checked against the whole surface, however many tools
-   * other changes add or remove.
+   * Every tool createServer registers for a sign-in session. tools/list over
+   * HTTP must return all of them, so the gate is checked against the whole
+   * surface, however many tools other changes add or remove.
    */
   function registeredToolNames(): string[] {
-    const server = createServer(null) as unknown as { _registeredTools: Record<string, unknown> };
+    const signInClient = { auth: `Bearer ${jwt('access')}`, baseUrl: 'https://api.respan.ai' } as any;
+    const server = createServer(signInClient) as unknown as { _registeredTools: Record<string, unknown> };
     return Object.keys(server._registeredTools).filter((name) => name !== TOOL_RUN_NAME);
   }
 
@@ -369,12 +378,12 @@ describe('the read-only gate covers the whole tool surface', () => {
   const SURFACE_LOOP_TIMEOUT_MS = 30_000;
 
   /**
-   * Every tool on the full surface, split by its own readOnlyHint (false or
-   * missing = write). tool_run takes its hint from the session, so it is
+   * Every tool on the full OAuth surface, split by its own readOnlyHint (false
+   * or missing = write). tool_run takes its hint from the session, so it is
    * checked on its own.
    */
   async function surface() {
-    const all = (await listTools(API_KEY)).filter((tool) => tool.name !== TOOL_RUN_NAME);
+    const all = (await listTools(await fullOAuthToken())).filter((tool) => tool.name !== TOOL_RUN_NAME);
     return {
       all,
       writes: all.filter((tool) => tool.annotations?.readOnlyHint !== true).map((tool) => tool.name),
@@ -386,10 +395,10 @@ describe('the read-only gate covers the whole tool surface', () => {
     const { all, writes, reads } = await surface();
     expect(all.map((tool) => tool.name).sort()).toEqual(registeredToolNames().sort());
     for (const name of [
-      'monitor_create', 'monitor_update', 'monitor_delete', 'monitor_commit', 'monitor_deploy',
-      'monitor_undeploy', 'pii_settings_update', 'project_switch', 'prompt_create',
-      'prompt_update', 'prompt_draft_create', 'prompt_commit', 'prompt_deploy',
-      'custom_behavior_create', 'custom_behavior_update', 'custom_behavior_delete',
+      'workflows_create', 'workflows_partial_update', 'workflows_destroy', 'workflows_commit', 'workflows_deploy',
+      'workflows_undeploy', 'pii_settings_partial_update', 'project_switch', 'prompts_create',
+      'prompts_partial_update', 'prompts_versions_create', 'prompts_commit', 'prompts_deploy',
+      'evaluators_create', 'evaluators_partial_update', 'evaluators_destroy', 'log_create',
     ]) expect(writes, name).toContain(name);
 
     const listed = (await listTools(await readOnlyToken())).map((tool) => tool.name).filter((name) => name !== TOOL_RUN_NAME);
@@ -411,26 +420,11 @@ describe('the read-only gate covers the whole tool surface', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   }, SURFACE_LOOP_TIMEOUT_MS);
 
-  it('refuses every old name of a write tool with insufficient_scope', async () => {
+  it('refuses every write tool through tool_run', async () => {
     const { writes } = await surface();
-    const aliases = Object.keys(TOOL_ALIASES).filter((old) => writes.includes(TOOL_ALIASES[old]));
-    expect(aliases).toEqual(expect.arrayContaining(['org_switch', 'switch_organization', 'deploy_prompt_version']));
     const token = await readOnlyToken();
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    for (const name of aliases) {
-      const response = new MockResponse();
-      await handler(rpc(token, 'tools/call', { name, arguments: {} }), response as any);
-      expect(JSON.parse(rpcResult(response).result.content[0].text).error.code, name).toBe('insufficient_scope');
-    }
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
-  it('refuses every write tool through tool_run, by current and old name', async () => {
-    const { writes } = await surface();
-    const aliases = Object.keys(TOOL_ALIASES).filter((old) => writes.includes(TOOL_ALIASES[old]));
-    const token = await readOnlyToken();
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    for (const name of [...writes, ...aliases]) {
+    for (const name of writes) {
       const response = new MockResponse();
       await handler(rpc(token, 'tools/call', { name: TOOL_RUN_NAME, arguments: { name, arguments: {} } }), response as any);
       const error = JSON.parse(rpcResult(response).result.content[0].text).error;
@@ -440,10 +434,10 @@ describe('the read-only gate covers the whole tool surface', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   }, SURFACE_LOOP_TIMEOUT_MS);
 
-  it('records the product names it hid, not the registration names', () => {
+  it('records the names it hid', () => {
     const hidden = hiddenWriteToolsOf(createServer(null, undefined, undefined, true));
     expect(hidden.has('project_switch')).toBe(true);
-    expect(hidden.has('org_switch')).toBe(false);
+    expect(hidden.has('prompts_deploy')).toBe(true);
   });
 
   it('treats a tool with no annotations, or readOnlyHint false, as a write', () => {

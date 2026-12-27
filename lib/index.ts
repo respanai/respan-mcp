@@ -3,7 +3,6 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { resolveAuthFromEnv, createClient } from "./shared/client.js";
 import { createServer } from "./shared/mcp-handler.js";
-import { rewriteToolCallNames } from "./shared/tool-aliases.js";
 
 async function main() {
   const auth = resolveAuthFromEnv();
@@ -18,12 +17,6 @@ async function main() {
 
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  // Old tool names in tools/call still reach the renamed tools.
-  const handleMessage = transport.onmessage;
-  transport.onmessage = (message) => {
-    rewriteToolCallNames(message);
-    handleMessage?.(message);
-  };
 
   console.error("Respan MCP Server running on stdio");
 }

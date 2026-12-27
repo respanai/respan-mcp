@@ -1,4 +1,3 @@
-import { resolveToolName } from '../lib/shared/tool-aliases.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -60,7 +59,7 @@ describe('tool policy', () => {
       ...(await listTools(docsServer())).map((tool) => tool.name),
     ]);
     for (const name of Object.keys(TOOL_ANNOTATIONS)) {
-      expect(names.has(resolveToolName(name)), `${name} is in TOOL_ANNOTATIONS but not registered`).toBe(true);
+      expect(names.has(name), `${name} is in TOOL_ANNOTATIONS but not registered`).toBe(true);
     }
   });
 
@@ -73,24 +72,24 @@ describe('tool policy', () => {
   it('marks deletes, overwrites and deploys as destructive and reads as read-only', async () => {
     const tools = new Map((await listTools(createServer(null))).map((tool) => [tool.name, tool]));
     for (const name of [
-      'prompt_update', 'monitor_deploy', 'monitor_delete',
-      'prompt_deploy', 'custom_behavior_delete', 'custom_behavior_update',
+      'prompts_partial_update', 'workflows_deploy', 'workflows_destroy',
+      'prompts_deploy', 'evaluators_destroy', 'evaluators_partial_update',
     ]) {
       expect(tools.get(name)?.annotations, name).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     }
     for (const name of [
-      'trace_list', 'prompt_get', 'behavior_list', 'error_group_list',
+      'traces_retrieve', 'prompts_retrieve', 'evaluators_list', 'error_groups_list',
     ]) {
       expect(tools.get(name)?.annotations, name).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     }
-    for (const name of ['prompt_create', 'prompt_commit', 'custom_behavior_create']) {
+    for (const name of ['prompts_create', 'prompts_commit', 'evaluators_create']) {
       expect(tools.get(name)?.annotations, name).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     }
   });
 
   it('keeps the respan-enabled-tools filter working', async () => {
-    const tools = await listTools(createServer(null, new Set(['trace_list', 'behavior_list'])));
-    expect(tools.map((tool) => tool.name).sort()).toEqual(['behavior_list', 'trace_list']);
+    const tools = await listTools(createServer(null, new Set(['traces_retrieve', 'evaluators_list'])));
+    expect(tools.map((tool) => tool.name).sort()).toEqual(['evaluators_list', 'traces_retrieve']);
   });
 });
 

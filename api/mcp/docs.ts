@@ -1,9 +1,7 @@
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createDocsServer } from '../../lib/docs/tools.js';
-import { rewriteToolCallNames } from '../../lib/shared/tool-aliases.js';
 import {
-  noteAliasedCalls,
   recordRequest,
   telemetryContext,
 } from '../../lib/shared/telemetry.js';
@@ -39,14 +37,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     await server.connect(transport);
 
-    noteAliasedCalls(telemetry, req.body);
-    const renamedTools = rewriteToolCallNames(req.body);
     await transport.handleRequest(
       req as any,
       res as any,
       req.body,
     );
-    recordRequest(server, telemetry, req.body, renamedTools, res.statusCode < 400);
+    recordRequest(server, telemetry, req.body, res.statusCode < 400);
   } catch (error) {
     console.error('Docs MCP Handler error:', error);
 
