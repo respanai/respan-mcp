@@ -10,7 +10,7 @@ import { InMemorySessionStore } from '../lib/oauth/memory-store.js';
 import { resetSessionStoreForTests, setSessionStoreForTests } from '../lib/oauth/store-factory.js';
 import { compileV2Tools, publicText } from '../lib/v2/compile.js';
 import { V2_TOOL_OVERLAY } from '../lib/v2/overlay.js';
-import { V2_RESULT_MAX_CHARS, V2_TOOLS, callV2Tool } from '../lib/v2/tools.js';
+import { V2_RESULT_MAX_CHARS, V2_SERVER_INSTRUCTIONS, V2_TOOLS, callV2Tool } from '../lib/v2/tools.js';
 import { buildCatalog, serializeCatalog } from '../scripts/emit-v2-tools.js';
 import type { AuthenticatedClient } from '../lib/shared/client.js';
 
@@ -86,6 +86,25 @@ describe('the v2 catalog', () => {
     }
     expect(committed).not.toMatch(/\bDEV-\d+/);
     if (process.env.RESPAN_V2_SPEC) expect(serializeCatalog(buildCatalog(readFileSync(process.env.RESPAN_V2_SPEC, 'utf8')))).toBe(committed);
+  });
+
+  it('includes expanded domain operations, omits duplicate body environment on scores_partial_update, and excludes secret-returning ops', () => {
+    const names = new Set(V2_TOOLS.map((tool) => tool.name));
+    for (const expected of [
+      'caches_list', 'workflows_list', 'dashboards_list', 'scores_partial_update',
+      'benchmarks_list', 'ab_tests_list', 'inbox_rules_list', 'tool_connections_list',
+      'oauth_integrations_list', 'billing_status_retrieve', 'me_retrieve',
+    ]) {
+      expect(names.has(expected), expected).toBe(true);
+    }
+    for (const excluded of ['api_keys_create', 'api_keys_rotate', 'webhooks_create', 'webhooks_rotate']) {
+      expect(names.has(excluded), excluded).toBe(false);
+    }
+    const scoresPatch = toolNamed('scores_partial_update');
+    expect(scoresPatch.queryParams).toContain('environment');
+    expect(scoresPatch.bodyParams).not.toContain('environment');
+    expect(V2_SERVER_INSTRUCTIONS.length).toBeLessThanOrEqual(2_048);
+    expect(V2_SERVER_INSTRUCTIONS.split('\n\n')[0].length).toBeLessThanOrEqual(512);
   });
 
   it('compiles arguments, drops server-owned headers and read-only body fields, keeps If-Match', () => {

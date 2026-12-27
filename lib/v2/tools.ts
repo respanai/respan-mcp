@@ -30,7 +30,7 @@ const NARROWING_QUERY_PARAMS = ['limit', 'cursor', 'page', 'expand'];
 const WORKSPACE_PATH = /^\/v2\/workspaces(\/|$)/;
 const ACCEPT = 'application/json, application/problem+json';
 
-export const V2_SERVER_INSTRUCTIONS = `Respan is an LLM observability platform. These tools are the Respan API v2, one tool per operation, named by its operationId: prompts, behaviors, traces, sessions, topics, error groups, incidents, models, provider keys, API keys and limit policies. Answers are the API's own JSON; errors are its application/problem+json.
+export const V2_SERVER_INSTRUCTIONS = `Respan is an LLM observability platform. These tools are the Respan API v2, named by operationId: prompts, datasets, evaluators, scores, benchmarks, A/B tests, workflows, traces, sessions, topics, errors, incidents, inbox, annotations, dashboards, caches, tags, saved views, exports, webhooks, alerts, guardrails, models, routes, provider keys, tool connections, OAuth integrations, API keys, limit policies and account. Answers are the API's JSON; errors are application/problem+json.
 
 Logs (spans), traces, threads (sessions) and metrics are read with query_run: one SELECT in the Respan query language over spans, traces, sessions, users, scores, behaviors and errors, with group-bys and time buckets for summaries and time series. query_schema_get lists what a query can name.
 
