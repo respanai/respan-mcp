@@ -4,7 +4,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../lib/shared/mcp-handler.js';
 import type { AuthenticatedClient } from '../lib/shared/client.js';
 import { SAMPLE_METADATA_KEY, SAMPLE_METADATA_VALUE, SIGN_IN_REFUSAL } from '../lib/logs/create.js';
-import { SERVER_INSTRUCTIONS } from '../lib/shared/instructions.js';
+import { V2_SERVER_INSTRUCTIONS } from '../lib/v2/tools.js';
 
 type Reply = { status?: number; body: unknown };
 
@@ -84,7 +84,7 @@ describe('log_create', () => {
       expect(result.content[0].text).toContain(SIGN_IN_REFUSAL);
       expect(result.content[0].text).toContain('span_list');
       expect(fetch).not.toHaveBeenCalled();
-      expect(SERVER_INSTRUCTIONS).toContain('log_create (API key only');
+      expect(V2_SERVER_INSTRUCTIONS).toContain('log_create (API key only');
     } finally {
       await client.close();
     }

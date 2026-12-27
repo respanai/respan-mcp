@@ -11,9 +11,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { ListToolsRequestSchema, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { RETIRED_TOOLS, oldArgumentsMessage, resolveToolName, rewriteArguments } from './tool-aliases.js';
+import { legacyToolHint } from '../v2/legacy-hints.js';
 import { hiddenWriteToolsOf } from './tool-policy.js';
-import { FULL_CONTRACTS, PROJECT_ARGUMENT, compactText } from './backend-tool.js';
+import { compactText } from './backend-tool.js';
 import { READ_ONLY_WORKSPACE_TOOL } from './tool-result.js';
 
 export const TOOL_SEARCH_NAME = 'tool_search';
@@ -27,37 +27,40 @@ export const READ_ONLY_TOOL_RUN_HINT = 'To change data, the user must connect to
 
 /** Listed at connect besides tool_search and tool_run. */
 export const EAGER_TOOL_NAMES: ReadonlySet<string> = new Set([
-  'span_list',
-  'span_get',
-  'span_summary',
-  'trace_list',
-  'trace_get',
-  'metric_summary',
-  'metric_timeseries',
-  'error_group_list',
-  'behavior_summary',
-  'prompt_list',
+  'query_run',
+  'query_schema_get',
+  'traces_retrieve',
+  'spans_retrieve',
+  'sessions_retrieve',
+  'prompts_list',
+  'evaluators_list',
+  'error_groups_list',
+  'incidents_list',
   'project_list',
   'project_switch',
+  'log_create',
 ]);
 
 /** Second-line groups: plain search skips them; include_folded=true searches them. */
 export const FOLDED_TOOL_GROUPS: Readonly<Record<string, string>> = {
-  automation: 'Automations (online eval pipelines): versions, deploy, run history, eval scores.',
-  report: 'Scheduled report digests: versions, deploy, delivery history.',
-  simulation: 'Prompt simulation datasets, scenarios and runs.',
-  redteam: 'Red-team campaigns: launch, status, reports and events.',
-  annotation: 'Human review annotation queues and items.',
-  score: 'Log-level score records.',
-  schema: 'Saved JSON schemas for structured output.',
-  tag: 'Project tags and their attachments.',
-  saved_view: 'Saved UI views (filters, display and time settings).',
-  saved_dashboard: 'Saved dashboard configurations and widgets.',
-  cache: 'Cached LLM responses.',
-  export: 'Export sinks and export jobs.',
-  webhook: 'Webhooks and webhook configurations.',
-  notification_method: 'Alert channels (Slack, email, PagerDuty) used by monitor notifications.',
-  limit_policy: 'Limit policies, their configuration and live counter state.',
+  caches: 'Cached LLM responses.',
+  dashboards: 'Saved dashboard configurations and widgets.',
+  export_jobs: 'Export jobs and their files.',
+  webhooks: 'Webhook configurations.',
+  notification_methods: 'Alert channels (Slack, email, PagerDuty) used by workflow notifications.',
+  limit_policies: 'Limit policies and spend/rate limits.',
+  annotation_items: 'Human review annotation items.',
+  tags: 'Project tags and their assignments.',
+  saved_views: 'Saved UI views (filters, display and time settings).',
+  scores: 'Log-level score records.',
+  red_team: 'Red-team campaigns, sandbox targets and usage.',
+  response_format_presets: 'Saved JSON schemas for structured output.',
+  llm_presets: 'Saved model parameter setups.',
+  inbox_rules: 'Automated inbox triage rules.',
+  tool_connections: 'Connected external MCP/tool integrations.',
+  oauth_integrations: 'Connected OAuth integrations and their resources.',
+  benchmarks: 'Benchmark suites, estimates and runs.',
+  ab_tests: 'A/B tests over dataset evaluations.',
 };
 
 const SELECT_PREFIX = 'select:';
@@ -104,26 +107,33 @@ const TERM_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
   stats: ['summary'],
   customer: ['end', 'user'],
   user: ['end'],
-  alert: ['monitor'],
-  alerts: ['monitor'],
-  request: ['span'],
-  requests: ['span', 'metric'],
-  log: ['span'],
-  logs: ['span'],
-  thread: ['session'],
-  conversation: ['session'],
+  alert: ['workflow', 'notification'],
+  alerts: ['workflow', 'notification'],
+  monitor: ['workflow'],
+  automation: ['workflow'],
+  report: ['workflow'],
+  request: ['span', 'spans'],
+  requests: ['span', 'spans'],
+  log: ['span', 'spans'],
+  logs: ['span', 'spans'],
+  thread: ['session', 'sessions'],
+  conversation: ['session', 'sessions'],
   sql: ['query'],
   run: ['run', 'history'],
-  playground: ['prompt', 'run'],
+  playground: ['prompt', 'prompts'],
   try: ['run'],
   publish: ['deploy'],
   release: ['deploy'],
-  version: ['version', 'commit'],
-  label: ['tag'],
-  byok: ['integration'],
-  credential: ['integration'],
-  eval: ['evaluator', 'grader', 'dataset', 'experiment'],
-  evaluation: ['evaluator', 'grader', 'dataset', 'experiment'],
+  version: ['version', 'versions', 'commit'],
+  label: ['tag', 'tags'],
+  byok: ['provider', 'keys'],
+  credential: ['provider', 'keys'],
+  integration: ['provider', 'oauth', 'tool'],
+  eval: ['evaluator', 'evaluators', 'dataset', 'datasets', 'benchmark'],
+  evaluation: ['evaluator', 'evaluators', 'dataset', 'datasets', 'benchmark'],
+  cache: ['caches'],
+  dashboard: ['dashboards'],
+  schema: ['response', 'format', 'presets'],
 };
 /** Words that carry no tool meaning and match every description. */
 const STOP_WORDS: ReadonlySet<string> = new Set([
@@ -194,7 +204,7 @@ function score(tool: Tool, terms: Set<string>[]): number {
 export function searchTools(tools: readonly Tool[], keywords: string, limit = RESULT_LIMIT): Tool[] {
   const query = keywords.trim().toLowerCase();
   if (query.startsWith(SELECT_PREFIX)) {
-    const names = new Set(query.slice(SELECT_PREFIX.length).split(',').map((name) => resolveToolName(name.trim())));
+    const names = new Set(query.slice(SELECT_PREFIX.length).split(',').map((name) => name.trim()));
     return tools.filter((tool) => names.has(tool.name));
   }
   const terms = parseTerms(query);
@@ -238,16 +248,9 @@ function jsonResult(value: unknown, isError = false) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value) }], ...(isError ? { isError: true } : {}) };
 }
 
-/** The uncut contract, keeping the project argument this session's schema carries. */
-function fullContract(name: string, listed: Pick<Tool, 'description' | 'inputSchema'>) {
-  const full = FULL_CONTRACTS.get(name);
-  if (!full) return listed;
-  const projectArgument = listed.inputSchema.properties?.[PROJECT_ARGUMENT];
-  if (!projectArgument) return full;
-  return {
-    ...full,
-    inputSchema: { ...full.inputSchema, properties: { ...full.inputSchema.properties, [PROJECT_ARGUMENT]: projectArgument } },
-  };
+/** The full contract returned by tool_search `select:`. */
+function fullContract(listed: Pick<Tool, 'description' | 'inputSchema'>) {
+  return listed;
 }
 
 /**
@@ -260,14 +263,12 @@ export function applyToolIndex(server: McpServer, listAll: boolean): void {
   const hidden = hiddenWriteToolsOf(server);
   const registered = (server as unknown as { _registeredTools: Record<string, { annotations?: { readOnlyHint?: boolean } }> })._registeredTools;
   const callRegistered = requestHandler(server, 'tools/call');
-  // A retired tool, or a current one called the old way, gets a tool error
-  // naming what to call instead, by name or through tool_run.
+  // A retired v1 tool name gets a self-healing error pointing at the v2 replacement.
   const callTool: Handler = async (request, extra) => {
     const params = (request as { params?: { name?: unknown; arguments?: unknown } } | null)?.params;
     const name = typeof params?.name === 'string' ? params.name : '';
-    if (Object.hasOwn(RETIRED_TOOLS, name)) return jsonResult({ error: { code: 'tool_replaced', message: RETIRED_TOOLS[name] } }, true);
-    const oldArguments = Object.hasOwn(registered, name) ? oldArgumentsMessage(name, params?.arguments) : undefined;
-    if (oldArguments) return jsonResult({ error: { code: 'arguments_changed', message: oldArguments } }, true);
+    const hint = !Object.hasOwn(registered, name) && !hidden.has(name) ? legacyToolHint(name) : undefined;
+    if (hint) return jsonResult({ error: { code: 'tool_replaced', message: hint } }, true);
     return callRegistered(request, extra);
   };
   (server.server as unknown as { _requestHandlers: Map<string, Handler> })._requestHandlers.set('tools/call', callTool);
@@ -284,7 +285,7 @@ export function applyToolIndex(server: McpServer, listAll: boolean): void {
       + 'The best matches come with their full input schema. Folded second-line groups (see the server instructions) '
       + 'are searched when the keywords name the group, or with include_folded=true.',
     inputSchema: {
-      keywords: z.string().describe("Resource and action words, e.g. 'dataset log create' or 'dataset version compare'; or 'select:name_a,name_b' for exact tool names."),
+      keywords: z.string().describe("Resource and action words, e.g. 'caches list' or 'workflows deploy'; or 'select:name_a,name_b' for exact tool names."),
       include_folded: z.boolean().optional().describe('Also search the folded second-line groups (full search).'),
     },
     annotations: READ_ONLY_WORKSPACE_TOOL,
@@ -299,7 +300,7 @@ export function applyToolIndex(server: McpServer, listAll: boolean): void {
     const found = searchTools(pool, args.keywords);
     return jsonResult({
       tools: found.map(({ name, description, inputSchema, annotations }, index) => {
-        if (isSelect) return { name, ...fullContract(name, { description, inputSchema }), annotations };
+        if (isSelect) return { name, ...fullContract({ description, inputSchema }), annotations };
         return index < FULL_SCHEMA_RESULTS
           ? { name, description, inputSchema, readOnly: annotations?.readOnlyHint === true }
           : { name, summary: summarize(description) };
@@ -321,7 +322,7 @@ export function applyToolIndex(server: McpServer, listAll: boolean): void {
       ? { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
       : READ_ONLY_WORKSPACE_TOOL,
   }, async (args, extra) => {
-    const name = resolveToolName(args.name);
+    const name = args.name;
     if (name === TOOL_SEARCH_NAME || name === TOOL_RUN_NAME) {
       return jsonResult({ error: { code: 'invalid_tool', message: `Call ${name} directly, not through tool_run.` } }, true);
     }
@@ -333,7 +334,6 @@ export function applyToolIndex(server: McpServer, listAll: boolean): void {
       } }, true);
     }
     const toolArgs = { ...(args.arguments ?? {}) };
-    rewriteArguments(name, toolArgs);
     // A copy of extra: telemetry keys its per-call record by this object.
     return callTool({ method: 'tools/call', params: { name, arguments: toolArgs } }, { ...extra });
   });

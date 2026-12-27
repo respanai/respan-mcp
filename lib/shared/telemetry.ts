@@ -16,12 +16,10 @@
 import { createHash } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { deprecatedArguments, resolveToolName } from './tool-aliases.js';
 import { TOOL_CATEGORY_META_KEY } from './tool-catalog.js';
 
 export const TOOL_CALL_EVENT = 'mcp.tool_call';
 export const SESSION_INIT_EVENT = 'mcp.session_init';
-export const TOOL_ALIAS_EVENT = 'mcp.tool_alias';
 const EVENT_SCHEMA_VERSION = 1;
 
 /** Bounds every client-supplied string we echo into a log line. */
@@ -51,26 +49,17 @@ export interface TelemetryContext {
   sessionKey?: string;
   userAgent?: string;
   protocolVersion?: string;
-  /** JSON-RPC id → the old tool name a tools/call used; see noteAliasedCalls. */
-  aliasedCalls?: Map<unknown, string>;
-  /** JSON-RPC id → the deprecated argument names a tools/call used. */
-  deprecatedArgumentCalls?: Map<unknown, string[]>;
 }
 
 interface ToolCallFields {
-  /** The current (product) name, after any old name was rewritten. */
+  /** The tool name called. */
   tool: string;
   /** The tool's `respan/category`; absent for a tool this server lacks. */
   category?: string;
-  alias_used: boolean;
-  /** The old name the client sent, when `alias_used`. */
-  alias?: string;
   status: ToolCallStatus;
   latency_ms?: number;
   result_chars?: number;
   arg_keys?: string[];
-  /** Deprecated argument names the client sent (ARGUMENT_ALIASES). */
-  deprecated_args?: string[];
   http_status?: number;
   error_class?: string;
 }
@@ -143,33 +132,6 @@ export function telemetryContext(
     userAgent: bounded(headers['user-agent']),
     protocolVersion: bounded(headers['mcp-protocol-version']),
   };
-}
-
-/**
- * Notes which tools/call messages in a request body use an old tool name or
- * deprecated argument names (also inside tool_run), keyed by JSON-RPC id.
- * Call it just before rewriteToolCallNames, which replaces those names, so
- * each tool_call event can say an alias was used.
- */
-export function noteAliasedCalls(ctx: TelemetryContext, body: unknown): void {
-  const messages = Array.isArray(body) ? body : [body];
-  for (const message of messages) {
-    const { method, id, params } = (message ?? {}) as { method?: unknown; id?: unknown; params?: { name?: unknown } };
-    if (method !== 'tools/call' || typeof params?.name !== 'string') continue;
-    const args = (params as { arguments?: unknown }).arguments as { name?: unknown; arguments?: unknown } | undefined;
-    // tool_run carries the tool and its arguments one level down.
-    const isToolRun = params.name === 'tool_run' && typeof args?.name === 'string';
-    const deprecated = isToolRun
-      ? deprecatedArguments(resolveToolName(args!.name as string), args!.arguments)
-      : deprecatedArguments(resolveToolName(params.name), args);
-    if (deprecated.length) {
-      ctx.deprecatedArgumentCalls ??= new Map();
-      ctx.deprecatedArgumentCalls.set(id, deprecated);
-    }
-    if (resolveToolName(params.name) === params.name) continue;
-    ctx.aliasedCalls ??= new Map();
-    ctx.aliasedCalls.set(id, params.name);
-  }
 }
 
 function lengthOf(value: unknown): number {
@@ -267,11 +229,8 @@ export function instrumentToolCalls(server: McpServer, ctx: TelemetryContext): v
       }
       const registered = original(name, ...rest);
       if (registered) {
-        // Product vocabulary may have renamed it to its current name.
-        const current = resolveToolName(name);
-        const key = (server as any)._registeredTools?.[current] === registered ? current : name;
         const category = registered._meta?.[TOOL_CATEGORY_META_KEY];
-        categories.set(key, typeof category === 'string' ? category : undefined);
+        categories.set(name, typeof category === 'string' ? category : undefined);
       }
       return registered;
     };
@@ -286,19 +245,14 @@ export function instrumentToolCalls(server: McpServer, ctx: TelemetryContext): v
       const record: CallRecord = { ran: false, threw: false };
       callRecords.set(extra, record);
       const name = String(request?.params?.name ?? '');
-      const alias = ctx.aliasedCalls?.get(extra?.requestId);
-      const deprecatedArgs = ctx.deprecatedArgumentCalls?.get(extra?.requestId);
       const log = (fields: Partial<ToolCallFields>) => {
         if (emitted >= MAX_TOOL_CALL_EVENTS_PER_SERVER) return;
         emitted += 1;
         emit(TOOL_CALL_EVENT, ctx, {
           tool: bounded(name) ?? '',
           category: categories.get(name),
-          alias_used: alias !== undefined,
-          alias: bounded(alias),
           latency_ms: Math.round(performance.now() - started),
           arg_keys: argKeysOf(request?.params?.arguments),
-          deprecated_args: deprecatedArgs,
           ...fields,
         });
       };
@@ -323,19 +277,14 @@ export function instrumentToolCalls(server: McpServer, ctx: TelemetryContext): v
 }
 
 /**
- * Logs what the request said outside of tool calls: the old tool names its
- * tools/call messages used before they were rewritten (also when the
- * transport rejected the request, so no tool_call event was written), and
- * `initialize`, which names the client. Call it after the transport has
- * answered. A session is logged only when the server completed the handshake
- * (it then knows the client) and the request was not refused afterwards
- * (`isAccepted`).
+ * Logs `initialize`, which names the client, after the transport has answered.
+ * A session is logged only when the server completed the handshake (it then
+ * knows the client) and the request was not refused afterwards (`isAccepted`).
  */
 export function recordRequest(
   server: McpServer,
   ctx: TelemetryContext,
   body: unknown,
-  aliasedNames: string[],
   isAccepted: boolean,
 ): void {
   const clientInfo = isAccepted ? server.server.getClientVersion() : undefined;
@@ -349,8 +298,5 @@ export function recordRequest(
       client_version: bounded(clientInfo.version),
       requested_protocol_version: bounded(init?.params?.protocolVersion),
     });
-  }
-  if (aliasedNames.length > 0) {
-    emit(TOOL_ALIAS_EVENT, ctx, { old_names: boundedNames(aliasedNames) });
   }
 }

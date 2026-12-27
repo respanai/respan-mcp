@@ -1,22 +1,11 @@
-import { applyToolCatalog } from './tool-catalog.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { RespanClient } from '@respan/respan-api';
 import type { AuthenticatedClient } from './client.js';
+import { hiddenWriteToolsOf } from './tool-policy.js';
+import { isListingAllTools } from './tool-index.js';
 import {
-  addAnnotationTitles,
-  applyToolPolicy,
-  hiddenWriteToolsOf,
-  removeWriteTools,
-} from './tool-policy.js';
-import { SERVER_INSTRUCTIONS } from './instructions.js';
-import { registerRespanTools } from './register-tools.js';
-import { applyToolIndex, isListingAllTools } from './tool-index.js';
-import { resolveToolName, rewriteToolCallNames } from './tool-aliases.js';
-import {
-  instrumentToolCalls,
-  noteAliasedCalls,
   recordRequest,
   telemetryContext,
   type TelemetryContext,
@@ -40,39 +29,12 @@ export function createServer(
   isReadOnly = false,
   isListingAll = isListingAllTools(),
 ): McpServer {
-  const server = new McpServer(
-    { name: 'respan', version: '1.0.0' },
-    { instructions: SERVER_INSTRUCTIONS },
-  );
-  applyToolPolicy(server);
-  applyToolCatalog(server);
-
-  if (enabledTools?.size) {
-    const enabledNames = new Set([...enabledTools].map(resolveToolName));
-    const originalTool = server.tool.bind(server);
-    (server as any).tool = function (name: string) {
-      if (!enabledNames.has(resolveToolName(name))) return;
-      return originalTool.apply(server, arguments as any);
-    };
-    const originalRegisterTool = (server as any).registerTool.bind(server);
-    (server as any).registerTool = function (name: string) {
-      if (!enabledNames.has(resolveToolName(name))) return;
-      return originalRegisterTool.apply(server, arguments as any);
-    };
-  }
-  // Last, so it sees only the tools the filter above lets through.
-  if (telemetry) instrumentToolCalls(server, telemetry);
-
-  registerRespanTools(server, client);
-  // After every tool is registered, so the decision reads each tool's final
-  // name and annotations. A tool the caller turned off via enabledTools was
-  // never registered, so it is not reported as hidden for lack of scope.
-  if (isReadOnly) removeWriteTools(server);
-  // A caller that names its tools gets exactly those, listed.
-  applyToolIndex(server, isListingAll || Boolean(enabledTools?.size));
-  // Last, so it also covers tool_search and tool_run from applyToolIndex.
-  addAnnotationTitles(server);
-  return server;
+  return createV2Server(client, {
+    enabledTools,
+    telemetry,
+    isReadOnly,
+    isListingAll,
+  });
 }
 
 function bearerCredential(req: VercelRequest): string | undefined {
@@ -111,10 +73,8 @@ function hiddenWriteToolRequest(
   if (!message || typeof message !== 'object' || Array.isArray(message)) return undefined;
   const { id, method, params } = message as { id?: unknown; method?: unknown; params?: { name?: unknown } };
   if (id === undefined || method !== 'tools/call' || typeof params?.name !== 'string') return undefined;
-  // An old name reaches the same tool, so it is refused the same way.
-  const name = resolveToolName(params.name);
-  if (!hidden.has(name)) return undefined;
-  return { id, name };
+  if (!hidden.has(params.name)) return undefined;
+  return { id, name: params.name };
 }
 
 /**
@@ -233,11 +193,8 @@ function sendWebResponse(
 export type McpHandlerOptions = {
   /** A /readonly URL: read-only tools only, whatever the credential allows. */
   readOnlyEndpointPath?: string;
-  /**
-   * 'v2' serves the API v2 tools (lib/v2/tools.ts) in place of the classic
-   * surface. Its names are operationIds, so old names are not rewritten.
-   */
-  surface?: 'v1' | 'v2';
+  /** Kept for compatibility with /mcp/v2 route definitions; all routes serve API v2. */
+  surface?: 'v2';
 };
 
 export function createMcpHandler(
@@ -321,9 +278,8 @@ export function createMcpHandler(
         ...(oauthAccess ? { fetch: trackedFetch } : {}),
       };
       const enabledToolsHeader = req.headers['respan-enabled-tools'] as string | undefined;
-      const isV2 = options.surface === 'v2';
       const enabledTools = enabledToolsHeader
-        ? new Set(enabledToolsHeader.split(',').map((tool) => (isV2 ? tool.trim() : resolveToolName(tool.trim()))).filter(Boolean))
+        ? new Set(enabledToolsHeader.split(',').map((tool) => tool.trim()).filter(Boolean))
         : undefined;
 
       // API keys carry their own permissions, enforced by the backend; only a
@@ -332,11 +288,12 @@ export function createMcpHandler(
         || (oauthAccess ? isReadOnlySession(oauthAccess.session.scope) : false);
       const telemetry = telemetryContext(realm, bearer, req.headers);
       const isListingAll = isListingAllTools(req.headers['respan-tool-list'] as string | undefined);
-      const server = isV2
-        ? createV2Server(authenticatedClient, { enabledTools, telemetry, isReadOnly })
-        : createServer(authenticatedClient, enabledTools, telemetry, isReadOnly, isListingAll);
-      if (!isV2) noteAliasedCalls(telemetry, req.body);
-      const renamedTools = isV2 ? [] : rewriteToolCallNames(req.body);
+      const server = createV2Server(authenticatedClient, {
+        enabledTools,
+        telemetry,
+        isReadOnly,
+        isListingAll,
+      });
       const blockedCalls = hiddenWriteToolCalls(server, req.body);
       if (blockedCalls) {
         const responses = blockedCalls.map(({ id, name }) => ({
@@ -357,7 +314,7 @@ export function createMcpHandler(
       const bufferedResponse = await bufferWebResponse(transportResponse);
       // A revoked OAuth session turns the answer into the 401 challenge below.
       const isAccepted = bufferedResponse.status < 400 && !(backendUnauthorized && oauthAccess);
-      recordRequest(server, telemetry, req.body, renamedTools, isAccepted);
+      recordRequest(server, telemetry, req.body, isAccepted);
 
       if (backendUnauthorized && oauthAccess) {
         await getSessionStore().deleteAccessSession(

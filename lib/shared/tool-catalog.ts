@@ -1,5 +1,4 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { resolveToolName } from './tool-aliases.js';
 import { foldedGroupOf } from './tool-index.js';
 
 /** Shared discovery metadata; names and schemas remain those of registered tools. */
@@ -7,7 +6,6 @@ export const TOOL_CATEGORY_META_KEY = 'respan/category';
 
 /** The tool's folded group, else its resource: the first word of its name. */
 export function toolCategory(name: string): string {
-  name = resolveToolName(name);
   return foldedGroupOf(name) ?? name.split('_')[0];
 }
 

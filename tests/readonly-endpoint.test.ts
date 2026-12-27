@@ -87,9 +87,9 @@ describe('/mcp/readonly with an API key', () => {
   it('lists only read-only tools', async () => {
     setSessionStoreForTests(new InMemorySessionStore());
     const names = await toolNames(readOnlyHandler, API_KEY);
-    expect(names).toContain('span_list');
-    expect(names).toContain('trace_get');
-    for (const write of ['prompt_deploy', 'prompt_create', 'monitor_delete', 'custom_behavior_delete', 'workspace_switch']) {
+    expect(names).toContain('prompts_list');
+    expect(names).toContain('traces_retrieve');
+    for (const write of ['prompts_deploy', 'prompts_create', 'workflows_destroy', 'evaluators_destroy', 'project_switch']) {
       expect(names, write).not.toContain(write);
     }
   });
@@ -98,7 +98,7 @@ describe('/mcp/readonly with an API key', () => {
     setSessionStoreForTests(new InMemorySessionStore());
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const response = new MockResponse();
-    await readOnlyHandler(rpc(API_KEY, 'tools/call', { name: 'monitor_delete', arguments: {} }), response as any);
+    await readOnlyHandler(rpc(API_KEY, 'tools/call', { name: 'workflows_destroy', arguments: {} }), response as any);
 
     const { result } = rpcResult(response);
     expect(result.isError).toBe(true);
@@ -114,8 +114,8 @@ describe('/mcp/readonly with an API key', () => {
     setSessionStoreForTests(new InMemorySessionStore());
     const request = rpc(API_KEY, 'tools/call', {});
     request.body = [
-      { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'monitor_delete', arguments: {} } },
-      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'prompt_deploy', arguments: {} } },
+      { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'workflows_destroy', arguments: {} } },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'prompts_deploy', arguments: {} } },
     ];
     const response = new MockResponse();
     await readOnlyHandler(request, response as any);
@@ -132,14 +132,14 @@ describe('/mcp/readonly with an API key', () => {
   it('filters the enterprise read-only URL too', async () => {
     setSessionStoreForTests(new InMemorySessionStore());
     const names = await toolNames(enterpriseReadOnlyHandler, API_KEY, '/mcp/enterprise/readonly');
-    expect(names).toContain('span_list');
-    expect(names).not.toContain('prompt_deploy');
+    expect(names).toContain('prompts_list');
+    expect(names).not.toContain('prompts_deploy');
   });
 
   it('leaves /mcp unfiltered for the same key', async () => {
     setSessionStoreForTests(new InMemorySessionStore());
     const full = createMcpHandler('https://api.respan.ai', '/.well-known/oauth-protected-resource', 'platform');
-    expect(await toolNames(full, API_KEY, '/mcp')).toContain('prompt_deploy');
+    expect(await toolNames(full, API_KEY, '/mcp')).toContain('prompts_deploy');
   });
 });
 
@@ -182,10 +182,10 @@ describe('/mcp/readonly with OAuth', () => {
     expect(pair.scope).toBe('mcp:read');
 
     const full = createMcpHandler('https://api.respan.ai', '/.well-known/oauth-protected-resource', 'platform');
-    expect(await toolNames(readOnlyHandler, pair.access_token)).not.toContain('prompt_deploy');
+    expect(await toolNames(readOnlyHandler, pair.access_token)).not.toContain('prompts_deploy');
     const onFullUrl = await toolNames(full, pair.access_token, '/mcp');
-    expect(onFullUrl).toContain('span_list');
-    expect(onFullUrl).not.toContain('prompt_deploy');
+    expect(onFullUrl).toContain('prompts_list');
+    expect(onFullUrl).not.toContain('prompts_deploy');
   });
 
   it('narrows an enterprise read-only sign-in the same way', async () => {
@@ -265,7 +265,7 @@ describe('/mcp/readonly never yields a write token', () => {
     // The write session survives on /mcp.
     const full = createMcpHandler('https://api.respan.ai', '/.well-known/oauth-protected-resource', 'platform');
     setSessionStoreForTests(store);
-    expect(await toolNames(full, pair.access_token, '/mcp')).toContain('prompt_deploy');
+    expect(await toolNames(full, pair.access_token, '/mcp')).toContain('prompts_deploy');
   });
 
   it('challenges for read scope only on the read-only URL', async () => {

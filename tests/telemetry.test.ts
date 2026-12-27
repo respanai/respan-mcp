@@ -10,8 +10,6 @@ import {
   authKindOf,
   httpStatusOf,
   instrumentToolCalls,
-  noteAliasedCalls,
-  recordRequest,
   sessionKeyOf,
   type TelemetryContext,
 } from '../lib/shared/telemetry.js';
@@ -157,13 +155,13 @@ describe('tool call telemetry', () => {
   });
 
   it('instruments every tool on /mcp and treats filtered-out tools as unknown', async () => {
-    const client = await connect(createServer(null, new Set(['trace_list']), CTX));
-    await client.callTool({ name: 'log_list', arguments: {} });
+    const client = await connect(createServer(null, new Set(['traces_retrieve']), CTX));
+    await client.callTool({ name: 'prompts_list', arguments: {} });
     await client.close();
-    expect(events()).toEqual([expect.objectContaining({ tool: 'log_list', status: 'unknown_tool' })]);
+    expect(events()).toEqual([expect.objectContaining({ tool: 'prompts_list', status: 'unknown_tool' })]);
   });
 
-  it('records the category of a product-renamed tool', async () => {
+  it('records the category of a tool', async () => {
     const client = await connect(createServer(null, undefined, CTX));
     const result = await client.callTool({ name: 'project_switch', arguments: {} });
     await client.close();
@@ -172,22 +170,15 @@ describe('tool call telemetry', () => {
       tool: 'project_switch',
       category: 'project',
       status: 'invalid_arguments',
-      alias_used: false,
     })]);
-    expect(events()[0]).not.toHaveProperty('alias');
-  });
-
-  it('logs old tool names as one alias event, not as extra calls', () => {
-    recordRequest(createServer(null), CTX, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'log_list' } }, ['list_logs'], false);
-    expect(events()).toEqual([expect.objectContaining({ event: 'mcp.tool_alias', old_names: ['list_logs'] })]);
   });
 
   it('logs calls on a server whose tool filter lets nothing through', async () => {
     const client = await connect(createServer(null, new Set(['not_a_tool']), CTX));
-    const result = await client.callTool({ name: 'log_list', arguments: {} });
+    const result = await client.callTool({ name: 'prompts_list', arguments: {} });
     await client.close();
     expect(result.isError).toBe(true);
-    expect(events()).toEqual([expect.objectContaining({ tool: 'log_list', status: 'unknown_tool' })]);
+    expect(events()).toEqual([expect.objectContaining({ tool: 'prompts_list', status: 'unknown_tool' })]);
   });
 
   it('refuses to instrument a server that already has tools', () => {
@@ -197,8 +188,8 @@ describe('tool call telemetry', () => {
   });
 
   it('leaves createServer uninstrumented without a telemetry context', async () => {
-    const client = await connect(createServer(null, new Set(['trace_list'])));
-    await client.callTool({ name: 'trace_list', arguments: {} }).catch(() => undefined);
+    const client = await connect(createServer(null, new Set(['traces_retrieve'])));
+    await client.callTool({ name: 'traces_retrieve', arguments: {} }).catch(() => undefined);
     await client.callTool({ name: 'missing_tool', arguments: {} });
     await client.close();
     expect(info).not.toHaveBeenCalled();
@@ -206,17 +197,6 @@ describe('tool call telemetry', () => {
 });
 
 describe('telemetry helpers', () => {
-  it('notes deprecated argument names, directly and inside tool_run', () => {
-    const ctx: TelemetryContext = { ...CTX };
-    noteAliasedCalls(ctx, [
-      { method: 'tools/call', id: 1, params: { name: 'log_get', arguments: { unique_id: 'a' } } },
-      { method: 'tools/call', id: 2, params: { name: 'tool_run', arguments: { name: 'thread_get', arguments: { thread_identifier: 'b' } } } },
-      { method: 'tools/call', id: 3, params: { name: 'log_get', arguments: { span_id: 'c' } } },
-    ]);
-    expect(ctx.deprecatedArgumentCalls?.get(1)).toEqual(['unique_id']);
-    expect(ctx.deprecatedArgumentCalls?.get(2)).toEqual(['thread_identifier']);
-    expect(ctx.deprecatedArgumentCalls?.has(3)).toBe(false);
-  });
 
   it('classifies credentials by shape', () => {
     expect(authKindOf('mcp_at_abc', false)).toBe('oauth');
@@ -340,36 +320,5 @@ describe('hosted handler telemetry', () => {
     }), new MockResponse() as any);
 
     expect(events()).toEqual([]);
-  });
-
-  it('logs an aliased call under its current name, category and old name', async () => {
-    await handler(rpcRequest([
-      { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'org_switch', arguments: {} } },
-      { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'project_switch', arguments: {} } },
-    ]), new MockResponse() as any);
-
-    const calls = events().filter((event) => event.event === 'mcp.tool_call');
-    expect(calls).toEqual([
-      expect.objectContaining({
-        tool: 'project_switch',
-        category: 'project',
-        status: 'invalid_arguments',
-        alias_used: true,
-        alias: 'org_switch',
-      }),
-      expect.objectContaining({ tool: 'project_switch', category: 'project', alias_used: false }),
-    ]);
-    expect(calls[1]).not.toHaveProperty('alias');
-    expect(events()).toContainEqual(expect.objectContaining({ event: 'mcp.tool_alias', old_names: ['org_switch'] }));
-  });
-
-  it('logs old tool names even when the transport rejects the request', async () => {
-    const request = rpcRequest({
-      jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_logs', arguments: {} },
-    });
-    request.headers.accept = 'text/html';
-    await handler(request, new MockResponse() as any);
-
-    expect(events()).toEqual([expect.objectContaining({ event: 'mcp.tool_alias', old_names: ['list_logs'] })]);
   });
 });

@@ -14,6 +14,9 @@ import { V2_RESULT_MAX_CHARS, V2_SERVER_INSTRUCTIONS, V2_TOOLS, callV2Tool } fro
 import { buildCatalog, serializeCatalog } from '../scripts/emit-v2-tools.js';
 import type { AuthenticatedClient } from '../lib/shared/client.js';
 
+// Full-catalog assertions opt in to listing every tool; the eager default surface is tested separately below.
+process.env.RESPAN_MCP_LIST_ALL = '1';
+
 const API_KEY = 'AbCdEfGh.0123456789abcdef0123456789abcdef';
 const JWT = `${Buffer.from('{"alg":"none"}').toString('base64url')}.${Buffer.from('{"sub":1}').toString('base64url')}.sig`;
 const PROJECT = '11111111-2222-3333-4444-555555555555';
@@ -242,7 +245,40 @@ describe('/mcp/v2', () => {
     expect(tools.find((t) => t.name === 'prompts_create')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect((await listTools(v2Handler, JWT)).map((tool) => tool.name)).toContain('evaluators_suggest');
     const readOnly = (await listTools(v2ReadOnlyHandler, JWT, '/mcp/v2/readonly')).map((tool) => tool.name);
-    expect(readOnly.sort()).toEqual([...V2_TOOLS.filter((tool) => tool.isReadOnly).map((tool) => tool.name), 'project_list', 'query_run', 'query_schema_get'].sort());
+    expect(readOnly.sort()).toEqual([...V2_TOOLS.filter((tool) => tool.isReadOnly).map((tool) => tool.name), 'project_list', 'query_run', 'query_schema_get', 'tool_run', 'tool_search'].sort());
+  });
+
+  it('serves the compact eager surface by default and finds folded tools via tool_search', async () => {
+    const prev = process.env.RESPAN_MCP_LIST_ALL;
+    delete process.env.RESPAN_MCP_LIST_ALL;
+    try {
+      const listed = (await listTools(v2Handler, API_KEY)).map((tool) => tool.name);
+      expect(listed).toEqual(expect.arrayContaining([
+        'query_run', 'query_schema_get', 'prompts_list', 'evaluators_list', 'tool_search', 'tool_run', 'log_create',
+      ]));
+      expect(listed.length).toBe(14);
+      expect(listed).not.toContain('caches_list');
+
+      const searchRes = new MockResponse();
+      await v2Handler(rpc(API_KEY, 'tools/call', { name: 'tool_search', arguments: { keywords: 'caches' } }), searchRes as any);
+      const found = JSON.parse(rpcResult(searchRes).result.content[0].text).tools as { name: string }[];
+      expect(found.map((t) => t.name)).toContain('caches_list');
+
+      const legacyRes = new MockResponse();
+      await v2Handler(rpc(API_KEY, 'tools/call', { name: 'span_list', arguments: {} }), legacyRes as any);
+      const legacyError = JSON.parse(rpcResult(legacyRes).result.content[0].text).error;
+      expect(legacyError.code).toBe('tool_replaced');
+      expect(legacyError.message).toContain('query_run');
+
+      const runLegacyRes = new MockResponse();
+      await v2Handler(rpc(API_KEY, 'tools/call', { name: 'tool_run', arguments: { name: 'monitor_list', arguments: {} } }), runLegacyRes as any);
+      const runLegacyError = JSON.parse(rpcResult(runLegacyRes).result.content[0].text).error;
+      expect(runLegacyError.code).toBe('tool_replaced');
+      expect(runLegacyError.message).toContain('workflows_list');
+    } finally {
+      if (prev === undefined) delete process.env.RESPAN_MCP_LIST_ALL;
+      else process.env.RESPAN_MCP_LIST_ALL = prev;
+    }
   });
 
   it('binds sign-in tokens to the realm resource (read scope at /readonly) and publishes resource metadata per URL', async () => {
@@ -297,7 +333,9 @@ describe('callV2Tool', () => {
 
   it('refuses a path argument that would resolve to another path, and trims a list page past the budget', async () => {
     const refused = vi.fn();
-    expect((await callV2Tool(client(API_KEY, refused as any), toolNamed('prompts_retrieve'), { id: '..' }, async () => undefined)).isError).toBe(true);
+    for (const badId of ['.', '..', 'a/b', 'a:b', '']) {
+      expect((await callV2Tool(client(API_KEY, refused as any), toolNamed('prompts_retrieve'), { id: badId }, async () => undefined)).isError, badId).toBe(true);
+    }
     expect(refused).not.toHaveBeenCalled();
 
     const rows = Array.from({ length: 50 }, (_, i) => ({ id: i, text: 'x'.repeat(1_000) }));
