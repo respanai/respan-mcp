@@ -4,13 +4,13 @@ Model Context Protocol (MCP) server for [Respan](https://respan.ai) - access log
 
 ## Features
 
-- **Logs and traces** - Query requests and inspect complete execution trees
-- **Behaviors and errors** - Analyze quality signals, errors, and incidents
-- **Monitors** - Manage alerts, versions, deployment, and delivery history
-- **Prompts** - Edit, test (`prompt_run`, billed like any request), deploy and roll back prompt versions
-- **Datasets and evaluators** - Build datasets from logs, replay them as versions and compare scores, test graders; Experiments are legacy and read-only
-- **Project settings** - API keys (including read-only keys), caches, exports, webhooks, tags, saved views, limits and log retention (read only)
-- **Tool search** - Everyday tools are listed; `tool_search` and `tool_run` reach the rest
+- **Logs, traces, and sessions** - Query spans, traces, sessions, users, scores, behaviors, and errors with `query_run`, inspect full records with `traces_retrieve`, `spans_retrieve`, and `sessions_retrieve`, and verify ingestion with `log_create`
+- **Evaluators, errors, and incidents** - Manage behaviors and LLM, code, or human graders (`evaluators_*`), guardrail and PII settings, error groups, and incidents
+- **Workflows** - Manage monitors, automations, and reports, including versions, deployment, and test runs (`workflows_*`)
+- **Prompts** - Create, edit, version, commit, deploy, and restore prompt versions (`prompts_*`)
+- **Datasets, benchmarks, and A/B tests** - Manage datasets, versions, rows, evaluation runs, benchmarks, A/B tests, and scores
+- **Project and workspace settings** - API keys, provider keys, models, routes, presets, caches, exports, webhooks, notification methods, tags, saved views, limit policies, red-team campaigns, tool connections, OAuth integrations, and account/workspace management (OAuth only for workspace and account endpoints)
+- **Indexed discovery** - 12 everyday tools plus `tool_search` and `tool_run` are listed by default to keep context small while reaching the full 254-operation API v2 catalog
 
 ---
 
@@ -29,7 +29,7 @@ No installation required.
 {
   "mcpServers": {
     "respan": {
-      "url": "https://mcp.respan.ai/api/mcp",
+      "url": "https://mcp.respan.ai/mcp",
       "headers": {
         "Authorization": "Bearer YOUR_RESPAN_API_KEY"
       }
@@ -43,7 +43,7 @@ No installation required.
 {
   "mcpServers": {
     "respan": {
-      "url": "https://mcp.respan.ai/api/mcp",
+      "url": "https://mcp.respan.ai/mcp",
       "headers": {
         "Authorization": "Bearer YOUR_RESPAN_API_KEY"
       }
@@ -53,6 +53,15 @@ No installation required.
 ```
 
 3. Restart Cursor/Claude Desktop
+
+**Available hosted endpoints:**
+
+- `https://mcp.respan.ai/mcp` — default Platform endpoint (API v2)
+- `https://mcp.respan.ai/mcp/readonly` — Platform read-only endpoint
+- `https://mcp.respan.ai/mcp/enterprise` — Enterprise endpoint (API v2)
+- `https://mcp.respan.ai/mcp/enterprise/readonly` — Enterprise read-only endpoint
+- `https://mcp.respan.ai/mcp/v2` and `https://mcp.respan.ai/mcp/v2/readonly` — aliases for `/mcp` and `/mcp/readonly`
+- `https://mcp.respan.ai/mcp/docs` — public documentation search (`docs_search`, no authentication required)
 
 **Read-only by default.** When you connect with OAuth (sign in through the browser instead of pasting a key), the client only gets tools that read your data. To let it create, update, deploy or delete, tick **Also allow changes** on the consent page. Calls to change tools from a read-only connection return an `insufficient_scope` error that explains how to reconnect. With an API key, the key's own permissions apply; create a key with read-only permissions for the same effect. OAuth connections made before this change keep their access until they expire.
 
@@ -112,93 +121,71 @@ Share this config with your team:
 
 ## Tools
 
-The server serves the in-product agent's customer tools under the backend's
-names and contracts (`<resource>_<action>`: `metric_summary`,
-`model_usage_list`, `dataset_log_create`), plus a few tools of its own:
-`project_list`, `project_switch`, `span_filter_schema_get`, and `query_run` with
-`query_schema_get` (the SQL editor's read-only query). A few backend tools are shown under
-the product's words (`PUBLIC_TOOL_NAMES`): threads are sessions (`session_list`,
-`session_get`, `session_summary`) and logs are spans (`span_list`, `span_get`,
-`span_summary`, `span_count`, `span_score_list`); the old names still work. Workspaces (the tier above projects) are read with
-`workspace_list`, `workspace_get`, `workspace_project_list` and
-`workspace_member_list` (OAuth sessions). A signed-in session (OAuth or
-`respan login`) can also run any single call in another project by passing
-`in_project` (a `project_id` from `project_list`); nothing outside that call
-changes, unlike `project_switch`, which moves the whole account. An API key is
-bound to its one project and has no such argument. A project was once called an organization; old tool
-names (`metrics_summary`, `org_switch`, `workspace_switch`, ...) stay callable
-through `lib/shared/tool-aliases.ts`.
+The server serves **254 Respan API v2 operations** compiled from the OpenAPI v2
+spec into `lib/generated/v2-tools.json` (113 read-only, 28 sign-in/OAuth-only),
+each named by its OpenAPI `operationId` (for example `prompts_list`,
+`traces_retrieve`, `workflows_deploy`, `evaluators_create`). It also registers
+five tools outside the v2 spec:
 
-**Naming and description rules** (every new or renamed tool; existing names
-stay until their area renames them with an alias; fix them in the
-backend's tool definitions, never in `lib/generated/backend-tools.json`):
+- `query_run` and `query_schema_get` — run one read-only SQL `SELECT` over spans, traces, sessions, users, scores, behaviors, and errors (call `query_schema_get` first for tables, fields, and functions).
+- `log_create` — API-key-only setup check that sends one labeled sample log (`model: "respan-sample"`, `cost: 0`, `metadata: { respan_sample: "setup_check" }`) and polls for up to 30 seconds until it is stored.
+- `project_list` and `project_switch` — list and change the active project for OAuth / `respan login` sessions.
 
-- Name: `<resource>_<verb>`, one verb per meaning: `list` (rows), `get` (one
-  record), `create`, `update`, `delete`, `summary` (totals), `timeseries`
-  (time buckets). Runs of something are `<resource>_run_*`. A project is
-  `project_*`, the tier above it `workspace_*`; never `org_*` in new names.
-- Description: what the tool does, when to use it instead of its neighbours
-  (`evaluator_*` is the user-facing evaluator, `grader_*` its building blocks),
-  and what it returns.
-- `readOnly` is true only for tools that change nothing. Read-only connections
-  list only those. A tool that saves nothing but spends model calls stays a
-  write.
-- A rename keeps the old name in `tool-aliases.ts`, so saved prompts keep
-  working.
+Every registered tool carries `_meta["respan/category"]` (its folded group, or
+else the first word of its name) for discovery metadata.
 
-**Search and run.** `tools/list` shows twelve everyday tools plus `tool_search` and
-`tool_run`. `tool_search` ranks every other tool by resource and action words
-(the backend admin MCP's ranking, with customer synonyms and stop words) and
-returns input schemas for the top three and a one-line summary for the rest;
-`tool_run(name, arguments)` runs one. To save context, listed descriptions keep
-their first paragraph (300 characters) and argument descriptions are capped at
-100 characters; `select:name` returns a tool's full description and schema. Second-line groups (automations, reports, caches, tags,
-webhooks, ...) are folded: search finds them when the keywords name the group,
-or with `include_folded=true`. Listed or not, every tool can also be called by
-name. To list every tool at connect, send `Respan-Tool-List: all`, name the
-tools in `Respan-Enabled-Tools`, or set `RESPAN_MCP_LIST_ALL=1` (stdio).
+**Projects and workspaces.** With an OAuth or `respan login` session, tools act
+in the active project (`project_list` shows it, `project_switch` changes it),
+and non-workspace tools plus `query_run` accept an optional `in_project`
+argument (a `project_id` from `project_list`) to run one call in another
+project without changing the active project. An API key is bound to its single
+project and has no `in_project` argument. Workspace and account endpoints
+(`me_retrieve`, `project_retrieve`, `projects_*`, `workspaces_*`,
+`billing_status_retrieve`, `access_requests_*`, `saved_views_*`) require a
+sign-in session.
 
-**Thin wrappers.** Each backend tool is one entry in
-`lib/shared/backend-routes.ts`: the request its backend executor sends (method,
-path, query and body keys, fixed values). One executor builds that request and
-returns the server's answer; the server validates, defaults and shapes. A
-tool's schema lists only the arguments its route sends. `dataset_eval_run`
-passes `is_scoring_behaviors` and `behavior_keys` through as the in-product
-agent does, so behavior scoring follows the backend's default unless the caller
-turns it off; a dataset version is scored by its `behavior_settings`. Red-team tools only read
-and cannot start a run. Simulation tools (`lib/simulations/tools.ts`) manage
-scenario sets and their scenarios and start runs; a run is a version of the
-set's scenarios dataset, read and compared with the `dataset_version_*` tools.
-Credential fields are stripped from every result.
-The grader and custom behavior tools (`grader_*`, `custom_behavior_*`) call the
-evaluator API, `/v2/evaluators`: one row set where `kind` tells a behavior from
-an LLM, code or human grader, listed in page mode (`{data, page, page_count,
-total}`), with `application/problem+json` errors whose `detail` says what was
-wrong. `grader_update` reads the grader's ETag first and sends it as `If-Match`
-(`isMatchingEtag`), so the caller never handles one; a lost race is a 412 with
-its own next step.
-Settings deletes and revokes (`webhook_config_delete`, `limit_policy_delete`,
-`tag_delete`, `export_job_delete`, `integration_delete`, `integration_deactivate`,
-`api_key_customer_revoke`) take `user_confirmation`, the id the user typed (the
-name for keys and integrations), and refuse a mismatch before any request;
-`api_key_customer_revoke` also refuses the key the connection itself uses.
-Every other delete, removal and undeploy, `ab_test_stop`, and the credit-spending
-runs (`dataset_eval_run`, `dataset_version_create`, `evaluator_run_now`,
-`simulation_*`, `redteam_campaign_create`) do the same: the id the user typed,
-or the name where the catalog asks for it (automations, evaluators, monitors,
-reports, datasets, graders, prompts, read from the record first). A route's
-`confirm` adds `user_confirmation` to its schema, required unless it confirms
-an optional argument (`workspace_update`'s retention). Alternatives confirm
-whichever the call passes: `cache_delete` its cache_id or cache_key,
-`ab_test_create` (which spends up to its budget_usd) its dataset_id or else its
-name, `ab_test_update` (resume, budget or expiry) its ab_test_id on every call,
-and `cache_bulk_delete` the backend's phrase, `clear_all` for all=true or
-`delete_selected`. `behavior_scoring_update`, the Behaviors page's project
-switch, takes the project id.
+**Search and run (indexed discovery).** By default, `tools/list` returns 14
+tools: 12 everyday tools (`query_run`, `query_schema_get`, `traces_retrieve`,
+`spans_retrieve`, `sessions_retrieve`, `prompts_list`, `evaluators_list`,
+`error_groups_list`, `incidents_list`, `project_list`, `project_switch`,
+`log_create`) plus `tool_search` and `tool_run`.
 
-**Read-only connections** (OAuth without "Also allow changes", or
-`/mcp/readonly`) see only tools annotated read-only; `tool_run` refuses the rest
-with `insufficient_scope`.
+- `tool_search` ranks the remaining tools by resource and action words (with customer synonyms and stop words) and returns up to 10 matches: full description, `inputSchema`, and `readOnly` for the top 3, and a one-line summary (up to 120 characters) for the rest. Passing `select:<name>` (or comma-separated `select:a,b`) returns a tool's full description, schema, and annotations.
+- 18 second-line groups are folded (`caches`, `dashboards`, `export_jobs`, `webhooks`, `notification_methods`, `limit_policies`, `annotation_items`, `tags`, `saved_views`, `scores`, `red_team`, `response_format_presets`, `llm_presets`, `inbox_rules`, `tool_connections`, `oauth_integrations`, `benchmarks`, `ab_tests`): plain searches skip them unless the keywords name the group or `include_folded=true`.
+- `tool_run(name, arguments)` runs any discovered tool. Listed or not, every registered tool can also be called directly by name.
+- To list every tool at connect, send `Respan-Tool-List: all`, list specific tools in `Respan-Enabled-Tools` (comma-separated), or set `RESPAN_MCP_LIST_ALL=1` (stdio).
+
+**Legacy v1 tool name hints.** Retired v1 tool names (such as `span_list`,
+`trace_get`, `monitor_list`, `prompt_update`, or `org_switch`) are no longer
+registered. Calling one returns a `tool_replaced` error with a hint pointing
+to its API v2 `operationId`, `query_run`, or `tool_search`
+(`lib/v2/legacy-hints.ts`).
+
+**Direct API v2 contracts and result budgets.** Each v2 tool sends the HTTP
+request defined by its OpenAPI operation and returns the API's JSON body (or
+its `application/problem+json` error) unchanged, appending `ETag:` or
+`Location:` lines when those response headers are present.
+
+- API v2 results are capped at 30,000 characters by default and 200,000 characters for large-result tools (`traces_retrieve`, `sessions_retrieve`, `spans_retrieve`, `datasets_rows_retrieve`, `red_team_campaigns_retrieve`). A list page over budget drops trailing rows and clears `next_cursor` so no rows are skipped; any other oversized response returns an error suggesting narrowing query parameters (`limit`, `cursor`, `page`, `expand`).
+- `query_run` uses a 40,000-character budget that shortens row string values while preserving `next_cursor` and the executed SQL.
+
+**Optimistic concurrency (`if_match`).** The 42 operations whose OpenAPI spec
+declares an `If-Match` header accept an `if_match` argument (8 required, 34
+optional). Pass the `ETag` returned by the previous read; a stale ETag fails
+with the API's `412` error.
+
+**Secret safety.** Operations that answer with a secret (API key creation and
+rotation, webhook creation and rotation) are omitted from `lib/v2/overlay.ts`.
+Credentials in API v2 responses read back masked by the API itself, so
+responses pass through without client-side key stripping.
+
+**Read-only enforcement.** Only `GET` operations (plus `query_run`,
+`query_schema_get`, `project_list`, and `tool_search`) are annotated read-only
+(`readOnlyHint: true`). On OAuth connections without **Also allow changes**, or
+on `/mcp/readonly`, `/mcp/enterprise/readonly`, and `/mcp/v2/readonly`, all
+write tools are removed from the server. Calling a hidden write tool directly
+or via `tool_run` returns an `insufficient_scope` error explaining how to
+reconnect with write access or use the non-`/readonly` URL.
 
 ---
 
@@ -206,52 +193,74 @@ with `insufficient_scope`.
 
 ```
 respan-mcp/
-├── api/                      # HTTP entry points (Vercel), OAuth and metadata routes
+├── api/                          # HTTP entry points (Vercel), OAuth and metadata routes
 ├── lib/
-│   ├── index.ts              # Stdio entry point (local mode)
+│   ├── index.ts                  # Stdio entry point (local mode)
 │   ├── generated/
-│   │   └── backend-tools.json # backend tool catalog (names, descriptions, schemas)
+│   │   ├── v2-tools.json         # Compiled API v2 tool catalog (254 operations)
+│   │   └── schema-to-zod.ts      # JSON Schema to Zod converter
+│   ├── v2/
+│   │   ├── tools.ts              # V2 server creation, tool registration, HTTP execution
+│   │   ├── overlay.ts            # Allowlist of exposed API v2 operations and flags
+│   │   ├── compile.ts            # OpenAPI v2 -> V2ToolContract compiler
+│   │   └── legacy-hints.ts       # Retired v1 tool name -> tool_replaced hints
 │   ├── shared/
-│   │   ├── mcp-handler.ts    # createServer and the hosted handler
-│   │   ├── register-tools.ts # every tool the server registers
-│   │   ├── backend-routes.ts # the request each backend tool sends
-│   │   ├── backend-route.ts  # the generic thin executor
-│   │   ├── tool-index.ts     # tool_search, tool_run, folded groups
-│   │   ├── tool-aliases.ts   # old tool names -> current names
-│   │   ├── tool-policy.ts    # read-only / destructive annotations, read-only removal
-│   │   └── tool-result.ts    # size budgets, internal-field stripping
-│   ├── production/filter-schema.ts # span_filter_schema_get
-│   ├── production/query.ts   # query_run, query_schema_get
-│   ├── account/projects.ts   # project_list, project_switch (workspace_* tools are routed)
-│   └── oauth/                # OAuth 2.1 broker
-├── vercel.json               # Vercel config (rewrites, function timeout)
+│   │   ├── mcp-handler.ts        # createServer and the hosted HTTP handler
+│   │   ├── client.ts             # Auth helpers, X-Respan-Project-Id, rawFetch
+│   │   ├── backend-tool.ts       # in_project argument and text/title helpers
+│   │   ├── backend-url.ts        # Allowed backend URL validation
+│   │   ├── oauth.ts              # OAuth helpers
+│   │   ├── telemetry.ts          # Structured JSON stdout logging for hosted routes
+│   │   ├── tool-catalog.ts       # _meta["respan/category"] metadata
+│   │   ├── tool-index.ts         # tool_search, tool_run, eager list, folded groups
+│   │   ├── tool-policy.ts        # Annotations, titles, read-only removal
+│   │   └── tool-result.ts        # Read-only annotations, JSON result budgeting
+│   ├── production/
+│   │   └── query.ts              # query_run, query_schema_get
+│   ├── logs/
+│   │   └── create.ts             # log_create (API-key setup check)
+│   ├── account/
+│   │   └── projects.ts           # project_list, project_switch
+│   ├── docs/                     # /mcp/docs documentation search server
+│   └── oauth/                    # OAuth 2.1 broker and Redis/Upstash session stores
+├── scripts/
+│   ├── emit-v2-tools.ts          # Compiles lib/generated/v2-tools.json from OpenAPI v2
+│   ├── oauth-dev-server.ts       # Local OAuth broker harness
+│   └── verify-oauth-local.ts     # Automated local OAuth verification probe
+├── vercel.json                   # Vercel config (rewrites, headers, function timeouts)
 └── package.json
 ```
 
-### Syncing with the backend
+### Syncing with API v2
 
-`lib/generated/backend-tools.json` is a snapshot of the customer tool catalog the
-in-product agent uses. To refresh it from a backend checkout:
+`lib/generated/v2-tools.json` is compiled from the Respan API v2 OpenAPI spec
+(`GET /v2/openapi.json`) and the explicit allowlist in `lib/v2/overlay.ts`.
+To refresh it from a local spec file or URL:
 
 ```bash
-cd ../respan-backend
-./.venv/bin/python ../respan-mcp/scripts/export_backend_tools.py --out ../respan-mcp/lib/generated/backend-tools.json
+npm run v2:emit -- --spec <path to openapi.json | URL>
 ```
 
-A routed tool missing from the snapshot fails startup rather than disappearing.
-A new backend tool is served once it has a route in `lib/shared/backend-routes.ts`.
+To verify that the committed catalog matches a spec without writing it:
+
+```bash
+npm run v2:check -- --spec <path to openapi.json | URL>
+```
+
+When `--spec` is an HTTP(S) URL and `RESPAN_API_KEY` is set, the script sends
+it as a Bearer token. Any `operationId` in `lib/v2/overlay.ts` that is missing
+from the spec fails compilation.
 
 ### Telemetry
 
-The hosted endpoints (`/mcp`, `/mcp/enterprise`, `/mcp/docs`) write one JSON line to stdout for each of these events. On Vercel the lines land in the runtime logs (`lib/shared/telemetry.ts`).
+The hosted endpoints (`/mcp`, `/mcp/readonly`, `/mcp/v2`, `/mcp/v2/readonly`, `/mcp/enterprise`, `/mcp/enterprise/readonly`, and `/mcp/docs`) write one JSON line to stdout for each of these events. On Vercel the lines land in the runtime logs (`lib/shared/telemetry.ts`).
 
 | `event` | When | Main fields |
 |---|---|---|
-| `mcp.tool_call` | Every well-formed `tools/call`, including calls whose arguments fail the tool's input schema and calls to a tool this server does not have (a request the SDK rejects as malformed JSON-RPC, such as non-object `arguments`, is not a tool call and is not logged) | `tool` (the current product name, also when the client called an old name), `category` (the tool's `respan/category`; absent for a tool this server does not have), `alias_used` and, when it is true, `alias` (the old name the client sent), `status` (`ok`, `tool_error`, `exception`, `invalid_arguments`, `unknown_tool`), `latency_ms`, `result_chars`, `arg_keys` (the names the client sent), `http_status`, `error_class` |
+| `mcp.tool_call` | Every well-formed `tools/call`, including calls whose arguments fail the tool's input schema and calls to a tool this server does not have (a request the SDK rejects as malformed JSON-RPC, such as non-object `arguments`, is not a tool call and is not logged) | `tool`, `category` (the tool's `respan/category`; absent for a tool this server does not have), `status` (`ok`, `tool_error`, `exception`, `invalid_arguments`, `unknown_tool`), `latency_ms`, `result_chars`, `arg_keys` (the names the client sent), `http_status`, `error_class` |
 | `mcp.session_init` | An `initialize` the server completed | `client_name`, `client_version`, `requested_protocol_version` |
-| `mcp.tool_alias` | A request whose `tools/call` used an old tool name, written even when the transport rejects the request and no `mcp.tool_call` follows (old names in the `Respan-Enabled-Tools` header are not counted) | `old_names` |
 
-Every line also carries `realm`, `auth_kind` (`oauth`, `jwt`, `api_key`, `env`, `none`), `user_agent`, `protocol_version` and, when there is a bearer, `session_key`. The `session_key` is the first 12 hex characters of a SHA-256 of the bearer under a fixed telemetry prefix, so the stateless calls made with one credential can be grouped together but the key cannot be matched against the token hashes the OAuth session store keeps. It changes when an OAuth or JWT token is refreshed, and `/mcp/docs`, which takes no credential, logs none. One request writes at most 50 `mcp.tool_call` lines, and name lists are capped at 32 entries.
+Every line also carries `v`, `ts`, `commit`, `realm`, `auth_kind` (`oauth`, `jwt`, `api_key`, `env`, `none`), `user_agent`, `protocol_version`, and, when there is a bearer, `session_key`. The `session_key` is the first 12 hex characters of a SHA-256 of the bearer under a fixed telemetry prefix, so the stateless calls made with one credential can be grouped together but the key cannot be matched against the token hashes the OAuth session store keeps. It changes when an OAuth or JWT token is refreshed, and `/mcp/docs`, which takes no credential, logs none. One request writes at most 50 `mcp.tool_call` lines, and name lists are capped at 32 entries.
 
 Argument values, tool results and credentials are never logged. stdio is not instrumented, because there stdout carries the protocol and the process runs on the user's machine.
 
@@ -419,16 +428,3 @@ Full documentation at [docs.respan.ai/documentation/resources/mcp](https://docs.
 ## License
 
 MIT
-
-### Shared CLI/MCP discovery
-
-Each registered tool carries `_meta["respan/category"]`. Product names are listed
-by discovery; compatible backend/older names are rewritten at the transport
-boundary. Enabled-tool settings accept either vocabulary. Backend names, wire
-parameters and APIs can be reused by multiple features without duplicating the
-CLI catalog.
-
-Behavior drill-down returns `trace_unique_id` for whole-trace verdicts; inspect
-that run using `trace_get`. Trace details distinguish whole-trace verdicts from
-span-aggregation fallback. Response fields named `*_spans` count traces when the
-selected scope is traces.
