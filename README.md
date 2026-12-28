@@ -73,7 +73,7 @@ No installation required.
 
 Run the MCP server locally for personal development or offline use.
 
-**Prerequisites:** Node.js v18+
+**Prerequisites:** Node.js v18+ to run the server. Developing and testing it (`npm test`, `npm run build`) needs Node.js v22.12+.
 
 ```bash
 git clone https://github.com/respanai/respan-mcp.git

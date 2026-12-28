@@ -43,10 +43,10 @@ export type OAuthConfig = {
 const envSchema = z.object({
   OAUTH_SECRET: z.string().min(32, 'OAUTH_SECRET must contain at least 32 characters'),
   OAUTH_SESSION_STORE: z.enum(['memory', 'redis', 'upstash']).default('upstash'),
-  REDIS_URL: z.string().url().optional(),
-  UPSTASH_REDIS_REST_URL: z.string().url().optional(),
+  REDIS_URL: z.url().optional(),
+  UPSTASH_REDIS_REST_URL: z.url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
-  MCP_PUBLIC_BASE_URL: z.string().url().default('https://mcp.respan.ai'),
+  MCP_PUBLIC_BASE_URL: z.url().default('https://mcp.respan.ai'),
   MCP_ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(14_400).default(14_400),
   MCP_AUTHORIZATION_CODE_TTL_SECONDS: z.coerce.number().int().min(60).max(600).default(600),
   MCP_AUTHORIZATION_TRANSACTION_TTL_SECONDS: z.coerce.number().int().min(60).max(600).default(600),
@@ -56,8 +56,8 @@ const envSchema = z.object({
     .max(60)
     .default(MIN_REFRESH_LOCK_TTL_SECONDS),
   MCP_REDIS_KEY_PREFIX: z.string().min(1).optional(),
-  RESPAN_API_BASE_URL: z.string().url().default('https://api.respan.ai/api'),
-  RESPAN_ENTERPRISE_API_BASE_URL: z.string().url().default('https://endpoint.respan.ai/api'),
+  RESPAN_API_BASE_URL: z.url().default('https://api.respan.ai/api'),
+  RESPAN_ENTERPRISE_API_BASE_URL: z.url().default('https://endpoint.respan.ai/api'),
   VERCEL_ENV: z.string().optional(),
   NODE_ENV: z.string().optional(),
 });

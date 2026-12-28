@@ -316,7 +316,7 @@ export function applyToolIndex(server: McpServer, listAll: boolean): void {
       + 'Listed tools can be called directly.',
     inputSchema: {
       name: z.string().describe('Exact tool name from tool_search.'),
-      arguments: z.record(z.any()).optional().describe("The tool's arguments, matching its inputSchema."),
+      arguments: z.record(z.string(), z.any()).optional().describe("The tool's arguments, matching its inputSchema."),
     },
     annotations: canWrite
       ? { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
