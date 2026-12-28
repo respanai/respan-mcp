@@ -34,9 +34,9 @@ function baseType(schema: JsonSchema): { type?: string; nullable: boolean } {
   return { type: raw, nullable: false };
 }
 
-function convert(schema: JsonSchema): z.ZodTypeAny {
+function convert(schema: JsonSchema): z.ZodType {
   const { type, nullable } = baseType(schema);
-  let built: z.ZodTypeAny;
+  let built: z.ZodType;
 
   const enumValues = schema.enum?.filter((v): v is string => typeof v === 'string');
   if (enumValues && enumValues.length > 0) {
@@ -64,7 +64,7 @@ function convert(schema: JsonSchema): z.ZodTypeAny {
       case 'object': {
         const props = schema.properties;
         if (props && Object.keys(props).length > 0) {
-          const shape: Record<string, z.ZodTypeAny> = {};
+          const shape: Record<string, z.ZodType> = {};
           const required = new Set(schema.required ?? []);
           for (const [key, value] of Object.entries(props)) {
             if (!value) continue;
@@ -72,9 +72,9 @@ function convert(schema: JsonSchema): z.ZodTypeAny {
             shape[key] = required.has(key) ? field : field.optional();
           }
           // Backend serializers accept extra keys on nested config objects.
-          built = z.object(shape).passthrough();
+          built = z.looseObject(shape);
         } else {
-          built = z.record(z.any());
+          built = z.record(z.string(), z.any());
         }
         break;
       }
@@ -92,8 +92,8 @@ function convert(schema: JsonSchema): z.ZodTypeAny {
  * Convert a top-level object schema into the ZodRawShape that
  * `server.tool(name, description, shape, cb)` expects.
  */
-export function toZodShape(schema: JsonSchema): Record<string, z.ZodTypeAny> {
-  const shape: Record<string, z.ZodTypeAny> = {};
+export function toZodShape(schema: JsonSchema): Record<string, z.ZodType> {
+  const shape: Record<string, z.ZodType> = {};
   const required = new Set(schema.required ?? []);
   for (const [key, value] of Object.entries(schema.properties ?? {})) {
     if (!value) continue;
