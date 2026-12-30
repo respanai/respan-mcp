@@ -55,7 +55,7 @@ describe('log_create', () => {
       expect(created).toMatchObject({ method: 'POST', path: '/api/request-logs/create/' });
       expect(created.body.cost).toBe(0);
       expect(created.body.metadata).toEqual({ [SAMPLE_METADATA_KEY]: SAMPLE_METADATA_VALUE });
-      expect(call(1)).toMatchObject({ method: 'GET', path: '/api/request-logs/log-1/' });
+      expect(call(1)).toMatchObject({ method: 'GET', path: '/v2/spans/log-1' });
       expect(fetch).toHaveBeenCalledTimes(3);
     } finally {
       await client.close();
@@ -70,19 +70,19 @@ describe('log_create', () => {
     try {
       const { payload } = await runTool(client);
       expect(payload.is_stored).toBe(false);
-      expect(payload.next_step).toContain('span_get');
+      expect(payload.next_step).toContain('spans_retrieve');
     } finally {
       await client.close();
     }
   });
 
-  it('on an OAuth sign-in, sends nothing and points to span_list', async () => {
+  it('on an OAuth sign-in, sends nothing and points to query_run', async () => {
     const { client, fetch } = await fixture([{ status: 403, body: { detail: 'API key is invalid' } }], SIGN_IN_TOKEN);
     try {
       const { result } = await runTool(client);
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain(SIGN_IN_REFUSAL);
-      expect(result.content[0].text).toContain('span_list');
+      expect(result.content[0].text).toContain('query_run');
       expect(fetch).not.toHaveBeenCalled();
       expect(V2_SERVER_INSTRUCTIONS).toContain('log_create (API key only');
     } finally {

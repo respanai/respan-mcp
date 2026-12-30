@@ -13,7 +13,7 @@ import { textResult } from '../shared/tool-result.js';
 export const LOG_CREATE_TOOL_NAME = 'log_create';
 
 const LOG_CREATE_PATH = '/api/request-logs/create/';
-const logPath = (logId: string) => `/api/request-logs/${encodeURIComponent(logId)}/`;
+const logPath = (logId: string) => `/v2/spans/${encodeURIComponent(logId)}`;
 
 /** Metadata key and value every sample log carries, so it can be filtered out. */
 export const SAMPLE_METADATA_KEY = 'respan_sample';
@@ -43,15 +43,15 @@ const LOG_CREATE_DESCRIPTION = `Send one labeled sample log to this project and 
 
 It goes through the same logging API as the SDKs. The sample has model "respan-sample", cost 0 and metadata ${SAMPLE_METADATA_KEY}="${SAMPLE_METADATA_VALUE}" (filter on that to hide it). It counts as one log in usage, like any log, and logs cannot be deleted, so send it once rather than in a loop.
 
-It needs an API key connection: the logging API refuses an OAuth sign-in. On OAuth, check that data arrives with span_list instead.
+It needs an API key connection: the logging API refuses an OAuth sign-in. On OAuth, check that data arrives with query_run over spans with a recent window instead.
 
-To check that the user's own app is sending data, use span_list over the last few minutes (start_time and end_time) instead.
+To check that the user's own app is sending data, use query_run over spans with a recent window instead.
 
-Returns span_id (the log's id), is_stored (true once the log can be read back, usually within a few seconds; the tool waits up to ${POLL_TIMEOUT_MS / 1000}s) and waited_seconds. Pass span_id to span_get to see the stored log.`;
+Returns span_id (the log's id), is_stored (true once the log can be read back, usually within a few seconds; the tool waits up to ${POLL_TIMEOUT_MS / 1000}s) and waited_seconds. Pass span_id to spans_retrieve to see the stored log.`;
 
 /** The logging API takes API keys only, and answers a sign-in with a misleading "API key is invalid". */
 export const SIGN_IN_REFUSAL = 'log_create needs an API key connection; the logging API refuses an OAuth sign-in, and nothing was sent. '
-  + 'On OAuth, use span_list over the last few minutes (start_time and end_time) to check that data arrives.';
+  + 'On OAuth, use query_run on spans over the last few minutes to check that data arrives.';
 
 function errorStatus(error: unknown): number | undefined {
   return (error as { status?: number } | null)?.status;
@@ -95,7 +95,7 @@ export function registerLogCreateTool(server: McpServer, client: AuthenticatedCl
         span_id: logId,
         is_stored: isStored,
         waited_seconds: Math.round((Date.now() - startedAt) / 1000),
-        ...(isStored ? {} : { next_step: `Not readable yet. Ingestion can lag under load: call span_get with span_id in a minute.` }),
+        ...(isStored ? {} : { next_step: `Not readable yet. Ingestion can lag under load: call spans_retrieve with span_id in a minute.` }),
       }, null, 2));
     },
   );
