@@ -178,7 +178,7 @@ npm install && npm run build</code></pre>
         </tr>
         <tr>
             <td>Listed at connect</td>
-            <td><code>span_list</code>, <code>span_get</code>, <code>span_summary</code>, <code>trace_list</code>, <code>trace_get</code>, <code>metric_summary</code>, <code>metric_timeseries</code>, <code>error_group_list</code>, <code>behavior_summary</code>, <code>prompt_list</code>, <code>tool_search</code>, <code>tool_run</code></td>
+            <td><code>query_run</code>, <code>query_schema_get</code>, <code>traces_retrieve</code>, <code>spans_retrieve</code>, <code>sessions_retrieve</code>, <code>prompts_list</code>, <code>evaluators_list</code>, <code>error_groups_list</code>, <code>incidents_list</code>, <code>project_list</code>, <code>project_switch</code>, <code>log_create</code>, <code>tool_search</code>, <code>tool_run</code></td>
         </tr>
         <tr>
             <td>Found with tool_search</td>
@@ -186,15 +186,9 @@ npm install && npm run build</code></pre>
         </tr>
     </table>
 
-    <h2>Filter Examples</h2>
-    <p>All list tools support powerful filtering:</p>
-    <pre><code>{
-  "cost": {"operator": "gt", "value": [0.01]},
-  "model": {"operator": "", "value": ["gpt-4"]},
-  "customer_identifier": {"operator": "contains", "value": ["user"]},
-  "metadata__session_id": {"operator": "", "value": ["abc123"]}
-}</code></pre>
-    <p>Operators: <code>""</code> (equal), <code>not</code>, <code>lt</code>, <code>lte</code>, <code>gt</code>, <code>gte</code>, <code>contains</code>, <code>icontains</code>, <code>startswith</code>, <code>endswith</code>, <code>in</code>, <code>isnull</code></p>
+    <h2>Query Example</h2>
+    <p>Read logs (spans), traces, sessions, behaviors and metrics with <code>query_run</code> (call <code>query_schema_get</code> first):</p>
+    <pre><code>SELECT model, cost, status_code FROM spans WHERE cost &gt; 0.01 ORDER BY timestamp DESC LIMIT 10</code></pre>
 
     <div class="links">
         <a href="https://github.com/respanai/respan-mcp">GitHub Repository</a>
