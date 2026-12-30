@@ -447,8 +447,8 @@ async function run(): Promise<void> {
 
     await step('read-only OAuth tool call', async () => {
       const result = await mcpRequest(pair.access_token, 'tools/call', {
-        name: 'session_list',
-        arguments: { page_size: 1, page: 1 },
+        name: 'prompts_list',
+        arguments: { limit: 1 },
       }, 3);
       assert(result.response.ok && result.body.result && !result.body.result.isError, 'OAuth tool call failed');
     });
@@ -456,11 +456,11 @@ async function run(): Promise<void> {
     await step('read-only session hides and refuses write tools', async () => {
       const tools = await mcpRequest(pair.access_token, 'tools/list', {}, 31);
       const names = (tools.body.result?.tools ?? []).map((tool: JsonObject) => tool.name);
-      assert(names.includes('span_list'), 'Read-only session lost a read tool');
-      assert(!names.includes('prompt_deploy'), 'Read-only session lists prompt_deploy');
+      assert(names.includes('query_run'), 'Read-only session lost a read tool');
+      assert(!names.includes('project_switch'), 'Read-only session lists project_switch');
       const refused = await mcpRequest(pair.access_token, 'tools/call', {
-        name: 'prompt_deploy',
-        arguments: { prompt_id: 'verify-oauth-local-probe' },
+        name: 'project_switch',
+        arguments: { project: 'verify-oauth-local-probe' },
       }, 32);
       assert(refused.body.result?.isError === true, 'Write tool call was not refused');
       assert(
@@ -478,7 +478,7 @@ async function run(): Promise<void> {
       assert(writePair.scope === 'mcp:read mcp:write', 'Approved write access was not issued');
       const tools = await mcpRequest(writePair.access_token, 'tools/list', {}, 33);
       const names = (tools.body.result?.tools ?? []).map((tool: JsonObject) => tool.name);
-      assert(names.includes('prompt_deploy'), 'Write-approved session does not list prompt_deploy');
+      assert(names.includes('project_switch'), 'Write-approved session does not list project_switch');
     });
 
     await step('read-only URL grants read scope even when changes are allowed', async () => {
@@ -493,12 +493,12 @@ async function run(): Promise<void> {
       for (const path of [readOnlyPath, mcpPath]) {
         const tools = await mcpRequest(readOnlyPair.access_token, 'tools/list', {}, 34, path);
         const names = (tools.body.result?.tools ?? []).map((tool: JsonObject) => tool.name);
-        assert(names.includes('span_list') && !names.includes('prompt_deploy'), `${path} is not read-only for this token`);
+        assert(names.includes('query_run') && !names.includes('project_switch'), `${path} is not read-only for this token`);
       }
       if (apiKey) {
         const keyTools = await mcpRequest(apiKey, 'tools/list', {}, 35, readOnlyPath);
         const names = (keyTools.body.result?.tools ?? []).map((tool: JsonObject) => tool.name);
-        assert(!names.includes('prompt_deploy'), 'Read-only URL lists write tools for an API key');
+        assert(!names.includes('project_switch'), 'Read-only URL lists write tools for an API key');
       }
     });
 
